@@ -170,7 +170,7 @@ static void bot_reset(void) { memset(botVisited, 0, sizeof botVisited); }
 /* ---------- live play: Lumi drives Kael ---------- */
 static BotSeg botSeg[BOT_MAXSEG];
 static int botN, botS, botF, botStuck, botBossT;
-static int botUsed;
+
 static void bot_start(void) { botMode = 1; botUsed = 1; botN = botS = botF = 0; botStuck = 0; botBossT = 0; bot_reset(); toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
 static void bot_stop(void) { botMode = 0; botN = 0; memset(kdown, 0, sizeof kdown); }
 

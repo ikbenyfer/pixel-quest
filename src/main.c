@@ -538,6 +538,40 @@ static int run_autotest(void) {
             }
             fprintf(f, "%d-%d %-22s %s | enemies %d, checkpoints %d, secrets-shard %d, npc %d, signs %d %s\n", w + 1, l + 1, LEVEL_NAMES[w][l], ok ? "OK  " : "FAIL", counts[E_ENEMY], counts[E_CHECKPOINT], L.hasShard, counts[E_NPC], counts[E_SIGN], msg);
         }
+    fprintf(f, "\nPlaytest (bot plays every level with only the powers you own at that point):\n");
+    {
+        int dumps = 0;
+        for (int w = 0; w < 8; w++)
+            for (int l = 0; l < 5; l++) {
+                new_game();
+                for (int k = 0; k < 8; k++) SD.powers[k] = k < w || (k == w && l >= 1);
+                SD.maxhp = 4;
+                load_level(w, l, -1); flush_dialog();
+                int fr = 0; float sx = 0, sy = 0;
+                Uint32 t0 = SDL_GetTicks();
+                int ok = bot_playtest(&fr, &sx, &sy);
+                if (!ok) fails++;
+                fprintf(f, "%d-%d %-22s %s %6d frames (%.0f s game time, %u ms cpu)", w + 1, l + 1, LEVEL_NAMES[w][l], ok ? "BEATEN" : "STUCK ", fr, fr / 60.f, SDL_GetTicks() - t0);
+                if (!ok) {
+                    int px = (int)((sx + 5) / TS), py = (int)((sy + 19) / TS);
+                    fprintf(f, "  stuck at tile %d,%d of %d\n", px, py, L.w);
+                    if (dumps++ < 12) {
+                        fputs("     legend: # solid, . air, K Kael, E exit/shrine, b brick c oneway d spike e break f burn g water h ice i lava j updraft k shadow-wall l shadow-plat m light-plat n void o false p crumble q spring r coldwater s door\n", f);
+                        for (int y = 0; y < LH; y++) {
+                            fputs("     ", f);
+                            for (int x = imax(0, px - 20); x < imin(L.w, px + 40); x++) {
+                                int tt = tile_at(x, y), ch = tt == T_EMPTY ? '.' : tt == T_SOLID ? '#' : 'a' + tt;
+                                if (x == px && (y == py || y == py - 1)) ch = 'K';
+                                for (int e = 0; e < nents; e++) if (ents[e].alive && (ents[e].type == E_EXIT || ents[e].type == E_SHRINE) && (int)((ents[e].x + 8) / TS) == x && (int)((ents[e].y + ents[e].h - 1) / TS) == y) ch = 'E';
+                                fputc(ch, f);
+                            }
+                            fputc('\n', f);
+                        }
+                    }
+                } else fputc('\n', f);
+                fflush(f);
+            }
+    }
     fprintf(f, "\nBoss fights (scripted bot using every power):\n");
     for (int w = 0; w < 8; w++) {
         load_level(w, 4, -1); flush_dialog();

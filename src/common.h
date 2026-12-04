@@ -192,5 +192,5 @@ static void toast(const char *s);
 static int gframe;
 /* simMute: the planning bot is simulating ahead, so no sound/toasts/saves.
    botMode: Lumi is playing the level for the player (Kael cannot be hurt). */
-static int simMute, botMode, levelDeaths;
+static int simMute, botMode, botUsed, levelDeaths;
 #endif
