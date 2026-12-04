@@ -555,6 +555,7 @@ static int run_autotest(void) {
                 if (!ok) {
                     int px = (int)((sx + 5) / TS), py = (int)((sy + 19) / TS);
                     fprintf(f, "  stuck at tile %d,%d of %d\n", px, py, L.w);
+                    if (dumps < 12) bot_diag(f);
                     if (dumps++ < 12) {
                         fputs("     legend: # solid, . air, K Kael, E exit/shrine, c brick d oneway e spike f break g burn h water i ice j lava k updraft l shadow-wall m shadow-plat n light-plat o void p false q crumble r spring s coldwater t door\n", f);
                         for (int y = 0; y < LH; y++) {

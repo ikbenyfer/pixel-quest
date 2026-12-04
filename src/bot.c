@@ -10,7 +10,7 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 12, BOT_MACROS = 40 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 46 };
 
 typedef struct {
     Level L; Ent ents[MAX_ENT]; int nents;
@@ -94,6 +94,14 @@ static int bot_macro(int id, BotSeg *o) {
     case 37: SEG(J | Lf, 24); SEG(Lf, -90); break;
     case 38: SEG(DN, 20); SEG(R, -60); break;
     case 39: SEG(BB(K_ATTACK) | R, 1); SEG(R, 12); SEG(BB(K_ATTACK) | R, 1); SEG(R, 12); break;
+    /* swimming up and out of water by tapping jump / holding up */
+    case 40: for (int k = 0; k < 5; k++) { SEG(J | U | R, 1); SEG(U | R, 7); } SEG(J | R, 20); SEG(R, -80); break;
+    case 41: for (int k = 0; k < 5; k++) { SEG(J | U, 1); SEG(U, 7); } SEG(J | R, 20); SEG(R, -80); break;
+    case 42: SEG(U | R, 50); SEG(J | R, 20); SEG(R, -80); break;
+    /* careful small steps (slippery ice, spikes close together) */
+    case 43: SEG(R, 4); SEG(0, 20); break;
+    case 44: SEG(J, 1); SEG(J | R, 10); SEG(0, -90); break;
+    case 45: SEG(J | R, 14); SEG(Lf, 6); SEG(0, -90); break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
@@ -140,7 +148,7 @@ static int bot_plan(int *goalOut) {
     BotSeg sg[BOT_MAXSEG];
     for (int pass = 0; pass < 2 && best < 0; pass++) {
         for (int id = 0; id < BOT_MACROS; id++) {
-            int backup = id >= 35;
+            int backup = id >= 35 && id <= 39;
             if (backup != pass) continue;
             int n = bot_macro(id, sg);
             if (!n) continue;
@@ -224,6 +232,29 @@ static void bot_drive_inner(void) {
     botF++;
     int f = s->frames < 0 ? -s->frames : s->frames;
     if (botF >= f || (s->frames < 0 && botF > 2 && bot_settled())) { botS++; botF = 0; }
+}
+
+/* explain why no move works (autotest output) */
+static void bot_diag(FILE *f) {
+    simMute++;
+    bot_save(&bsBase);
+    BotSeg sg[BOT_MAXSEG];
+    fprintf(f, "     at x=%.1f y=%.1f onground=%d inWater=%d dash=%d powers=", P.x, P.y, P.onground, P.inWater, P.dashT);
+    for (int k = 0; k < 8; k++) fputc(SD.powers[k] ? '1' + k : '-', f);
+    fputc('\n', f);
+    for (int id = 0; id < BOT_MACROS; id++) {
+        int n = bot_macro(id, sg);
+        if (!n) continue;
+        bot_load(&bsBase);
+        int fr = 0, r = 0;
+        for (int s = 0; s < n && !r; s++) {
+            int fN = sg[s].frames < 0 ? -sg[s].frames : sg[s].frames;
+            for (int i = 0; i < fN; i++) { r = bot_frame(sg[s].mask); fr++; if (r || (sg[s].frames < 0 && i > 2 && bot_settled())) break; }
+        }
+        fprintf(f, "     move %2d: %s after %3d frames, dx %+6.1f dy %+6.1f settled %d\n", id, r > 0 ? "GOAL" : r < 0 ? "HAZARD" : "ok", fr, P.x - bsBase.P.x, P.y - bsBase.P.y, bot_settled());
+    }
+    bot_load(&bsBase);
+    simMute--;
 }
 
 /* ---------- offline playtest of one level (autotest) ---------- */

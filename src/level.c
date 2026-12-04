@@ -128,7 +128,8 @@ static void seg_spring(void) {
 static void seg_spikes(void) {
     int n = rni(&GR, 8, 11), x0 = gx;
     seg_flat(n, 0);
-    for (int x = x0 + 2; x < x0 + n - 2; x += rni(&GR, 3, 5)) { int w = rni(&GR, 1, 2); for (int i = 0; i < w && x + i < x0 + n - 1; i++) { set_tile(x + i, gy - 1, T_SPIKE); L.deco[(gy - 1) * LW_MAX + x + i] = 0; } }
+    int ice = L.slippery;
+    for (int x = x0 + 2; x < x0 + n - 2; x += ice ? rni(&GR, 5, 6) : rni(&GR, 3, 5)) { int w = ice ? 1 : rni(&GR, 1, 2); for (int i = 0; i < w && x + i < x0 + n - 1; i++) { set_tile(x + i, gy - 1, T_SPIKE); L.deco[(gy - 1) * LW_MAX + x + i] = 0; } }
 }
 static void seg_enemies(void) { seg_flat(rni(&GR, 8, 11), rni(&GR, 1, 3)); if (rnc(&GR, 0.4f)) enemy_at(flyer_sp(), gx - 4, gy - 1); }
 static void seg_turret(void) {
