@@ -78,7 +78,7 @@ static void draw_hud(void) {
             } else { rectf(x + 5, y + 6, 4, 4, C(0x3a3050)); rectl(x + 5, y + 3, 4, 4, C(0x3a3050)); }
         }
         const char *pn = POWER_NAMES[P.sel];
-        if (SD.powers[P.sel]) { char t[64]; snprintf(t, sizeof t, "%s  [C]", pn); draw_text_sh(bx, by - 14, t, POWER_COL[P.sel]); }
+        if (SD.powers[P.sel]) { char t[64]; snprintf(t, sizeof t, "%s  %s", pn, P.sel == 0 ? "[SHIFT]" : "[C]"); draw_text_sh(bx, by - 14, t, POWER_COL[P.sel]); }
         if (all_powers()) {
             int nx = bx + 8 * 15 + 6, w = 50;
             draw_text_sh(nx, by - 1, "NOVA", P.nova >= 100 && (gframe / 8) % 2 ? C(0xffffff) : C(0xb0a0ff));
@@ -112,9 +112,11 @@ static void draw_hud(void) {
     if (toastT > 0) {
         toastT--;
         int w = text_w(toastMsg) + 16, y = toastT > 140 ? 12 - (toastT - 140) : (toastT < 10 ? 12 - (10 - toastT) * 3 : 12);
-        if (w > SW - 20) w = SW - 20;
-        panel(SW / 2 - w / 2, y + 40, w, 18, C(0x221a3a), C(0xc8a0ff), C(0xffffff));
-        draw_text_c(SW / 2, y + 45, toastMsg, C(0xfff0c0));
+        char tl[2][128]; int n = 1;
+        if (w > SW - 20) { w = SW - 20; n = wrap_text(toastMsg, w - 12, tl, 2); if (n < 1) n = 1; }
+        panel(SW / 2 - w / 2, y + 40, w, 8 + n * 10, C(0x221a3a), C(0xc8a0ff), C(0xffffff));
+        if (n == 1 && text_w(toastMsg) + 16 <= SW - 20) draw_text_c(SW / 2, y + 45, toastMsg, C(0xfff0c0));
+        else for (int i = 0; i < n; i++) draw_text_c(SW / 2, y + 45 + i * 10, tl[i], C(0xfff0c0));
     }
     /* level banner */
     if (bannerT > 0) {
@@ -389,11 +391,11 @@ static void draw_map(void) {
 static int pauseSel, invOpen;
 static const char *PAUSE_ITEMS[6] = {"Hervatten", "Krachten", "Instellingen", "Level opnieuw", "Naar wereldkaart", "Hoofdmenu"};
 static const char *POWER_DESC[8] = {
-    "[SHIFT] Dash. Breekt gebarsten muren, combineert met krachten.",
-    "[C] IJsscherf: bevriest water en vijanden. Omlaag+[C]: ijsplatform.",
+    "[SHIFT] Dash: breekt gebarsten muren, combineert.",
+    "[C] Bevriest water en vijanden. Omlaag+[C]: ijsplatform.",
     "[C] Vuurbal: verbrandt barricades en steekt fakkels aan.",
     "Dubbele sprong, zweven (spring vasthouden). [C] windstoot.",
-    "Snel zwemmen, oneindige adem. [C] stroomstoot / waterschild.",
+    "Snel zwemmen, eindeloze adem. [C] stroom of schild.",
     "[C] Schaduwvorm: door schaduwmuren, over schaduwplatforms.",
     "[C] Stopt platforms, pletters, zagen en vijanden even.",
     "[C] Lichtstraal: breekt leegte, toont lichtplatforms. [V] Nova."};

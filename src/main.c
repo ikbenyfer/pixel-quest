@@ -445,7 +445,7 @@ static void test_bot_hits(int f) {
     }
     if (B.id == 7 && B.phase == 2 && P.nova >= 100) { P.nova = 0; boss_damage(14, PR_NOVA); }
 }
-static void flush_dialog(void) { int guard = 0; while (dialogActive && guard++ < 10) { dialogActive = 0; dialog_after(dlgAfter); } }
+static void flush_dialog(void) { int guard = 0; fadeT = 0; while (dialogActive && guard++ < 10) { dialogActive = 0; dialog_after(dlgAfter); } }
 static int run_autotest(void) {
     FILE *f = fopen("autotest.txt", "w");
     if (!f) f = stdout;
