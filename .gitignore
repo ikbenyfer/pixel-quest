@@ -2,3 +2,4 @@ pixelquest
 *.exe
 autotest.txt
 shots/
+res/
