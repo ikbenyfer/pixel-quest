@@ -721,7 +721,22 @@ static int run_autotest(void) {
             int ok = bot_playtest(&fr, &ex, &sx, &sy) && plates >= 4;
             if (!ok) fails++;
             fprintf(f, "C%d-%d %-26s %s %4d moves, %4d searched, %2d plates, %3d gate tiles, %3d bridge tiles, %u ms\n", w + 1, l + 1, COOP_NAMES[w][l], ok ? "BEATEN" : "STUCK ", fr, ex, plates, gates, bridges, SDL_GetTicks() - t0);
-            if (!ok) { P.x = sx; P.y = sy; bot_diag(f); }
+            if (!ok) {
+                P.x = sx; P.y = sy; bot_diag(f);
+                int px = (int)((sx + 5) / TS), py = (int)((sy + 19) / TS);
+                for (int y = 0; y < LH; y++) {
+                    fputs("     ", f);
+                    for (int x = imax(0, px - 20); x < imin(L.w, px + 40); x++) {
+                        int tt = tile_at(x, y), ch = tt == T_EMPTY ? '.' : tt == T_SOLID ? '#' : 'a' + tt;
+                        if (tt == T_DOOR && L.aux[y * LW_MAX + x] >= 200) ch = '=';
+                        else if (tt == T_DOOR && L.aux[y * LW_MAX + x] >= 100) ch = '|';
+                        if (x == px && (y == py || y == py - 1)) ch = 'K';
+                        for (int e = 0; e < nents; e++) if (ents[e].alive && ents[e].type == E_PLATE && (int)(ents[e].x / TS) == x && (int)(ents[e].y / TS) == y) ch = '_';
+                        fputc(ch, f);
+                    }
+                    fputc('\n', f);
+                }
+            }
             fflush(f);
             coopMode = 0; coopAssume = 0; coopInLevel = 0;
         }

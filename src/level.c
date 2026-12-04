@@ -469,6 +469,7 @@ static void gen_level(int w, int idx) {
     if (w == 4) L.flood = (int[]){15, 12, 5, 10}[imin(idx, 3)];
     if (idx == 4 && !coopMode) { gen_boss_arena(); return; }
     int len = (int[]){150, 190, 215, 230}[idx] + w * 6;
+    if (coopMode) len += 60;
     gx = 0; gy = 13;
     seg_flat(8, 0);
     L.spawnX = 3 * TS; L.spawnY = gy * TS - 20;
@@ -513,6 +514,12 @@ static void gen_level(int w, int idx) {
         if (gSecretsLeft > 0 && prog > 0.25f + (3 - gSecretsLeft) * 0.22f && rnc(&GR, 0.5f)) { seg_secret(); gSecretsLeft--; continue; }
         if (w == 4 && idx == 0 && rnc(&GR, 0.12f)) { Ent *b = ent_new(E_BUBBLE, gx * TS, (L.flood + 1) * TS, 12, 12); if (b) b->oy = b->y; }
         random_segment();
+    }
+    /* any puzzle that did not fit yet comes before the exit */
+    while (np && nextGate < np && gx < LW_MAX - 60) {
+        int gp = plan[nextGate++];
+        if (gp == 100) coop_gate(); else if (gp == 101) coop_bridge(); else if (gp == 102) coop_double(); else gate(gp);
+        seg_flat(3, 0);
     }
     while (gSecretsLeft-- > 0) seg_secret();
     if (!gShardPlaced) seg_secret();
