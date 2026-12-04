@@ -174,8 +174,8 @@ static void coop_pump(void) {
     if (coopNet.st == NC_OFF) return;
     net_pump(&coopNet);
     if (coopNet.st != NC_READY) return;
-    if (++coopHelloT >= 60) { coopHelloT = 0; coop_send_hello(); }
-    if (coopPeerAlive && SDL_GetTicks() - coopLastHeard > 6000) { coopPeerAlive = 0; toast("Geen contact met je maatje..."); }
+    if (SDL_GetTicks() - (Uint32)coopHelloT >= 1000) { coopHelloT = (int)SDL_GetTicks(); coop_send_hello(); }
+    if (coopPeerAlive && SDL_GetTicks() - coopLastHeard > 12000) { coopPeerAlive = 0; toast("Geen contact met je maatje..."); }
     if (coopInLevel && (state == ST_PLAY || state == ST_PAUSE || state == ST_CLEAR) && ++coopSendT >= 3) { coopSendT = 0; coop_send_state(); }
     /* smooth the partner's drawn position */
     PR.dx += (PR.x + PR.vx * 2 - PR.dx) * 0.4f; PR.dy += (PR.y + PR.vy * 2 - PR.dy) * 0.4f;

@@ -860,6 +860,40 @@ int main(int argc, char **argv) {
     int autotest = 0, shots = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--autotest")) autotest = 1;
+        if (!strcmp(argv[i], "--coopbot") && i + 1 < argc) {
+            const char *code = argv[++i];
+            testMode = 1; SDL_Init(0); font_init(); art_init(); freopen("coopbot.txt", "w", stdout); rng_s ^= (u32)time(NULL) | 1u;
+            snprintf(coopCode, sizeof coopCode, "%.4s", code);
+            for (char *c = coopCode; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+            coopHost = 0; coop_enter_mode(); coop_connect();
+            state = ST_COOP; coopStep = CO_JOINWAIT;
+            printf("coopbot build %d joining room %s\n", PQ_BUILD, coopCode); fflush(stdout);
+            Uint32 t0 = SDL_GetTicks(), lastLog = 0, startPlay = 0;
+            int lastState = -1, lastNet = -1;
+            while (SDL_GetTicks() - t0 < 90000) {
+                memcpy(kprev, kdown, sizeof kdown); memset(kdown, 0, sizeof kdown);
+                if (state == ST_PLAY) {
+                    if (!startPlay) startPlay = SDL_GetTicks();
+                    Uint32 el = SDL_GetTicks() - startPlay;
+                    if (el > 1500 && el < 4500) kdown[K_RIGHT] = 1;
+                    if (el > 2500 && el < 2800) kdown[K_JUMP] = 1;
+                }
+                if (dialogActive) { dialogActive = 0; dialog_after(dlgAfter); }
+                update();
+                if (coopNet.st != lastNet) { lastNet = coopNet.st; printf("net state %d %s\n", lastNet, coopNet.err); fflush(stdout); }
+                if (state != lastState) { lastState = state; printf("game state %d (step %d)%s\n", state, coopStep, coopPeerAlive ? " partner online" : ""); fflush(stdout); }
+                if (SDL_GetTicks() - lastLog > 1000) {
+                    lastLog = SDL_GetTicks();
+                    printf("t=%2us peer=%d peerBuild=%d level=%d me=(%.0f,%.0f) partner=(%.0f,%.0f) partnerLevel=%d\n", (SDL_GetTicks() - t0) / 1000, coopPeerAlive, coopPeerBuild, coop_lvl_id(), P.x, P.y, PR.x, PR.y, PR.lvl);
+                    fflush(stdout);
+                }
+                if (coopNet.st == NC_ERROR) break;
+                SDL_Delay(16);
+            }
+            coop_leave();
+            SDL_Quit();
+            return 0;
+        }
         if (!strcmp(argv[i], "--shots") && i + 1 < argc) { shots = 1; snprintf(shotDir, sizeof shotDir, "%s", argv[++i]); }
     }
     rng_s ^= (u32)time(NULL) | 1u;
