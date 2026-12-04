@@ -597,6 +597,20 @@ static int run_autotest(void) {
             simMute--;
             if (!res) fails++;
             fprintf(f, "%d-%d %-22s %s %6d frames (%d thinking), slowest frame %d ms, tile %d,%d of %d, state %d, replans %d (last off by %.0f px)%s\n", w + 1, l + 1, LEVEL_NAMES[w][l], res ? "BEATEN" : "STUCK ", fr, think, worst, (int)(P.x / TS), (int)(P.y / TS), L.w, state, botReplans, botLastDev, botGaveUp ? ", gave up" : "");
+            if (!res) {
+                fprintf(f, "     boss started %d active %d dead %d hp %d phase %d\n", L.bossStarted, B.active, B.dead, B.hp, B.phase);
+                bot_diag(f);
+                int px = (int)((P.x + 5) / TS), py = (int)((P.y + 19) / TS);
+                for (int y = 0; y < LH; y++) {
+                    fputs("     ", f);
+                    for (int x = imax(0, px - 20); x < imin(L.w, px + 40); x++) {
+                        int tt = tile_at(x, y), ch = tt == T_EMPTY ? '.' : tt == T_SOLID ? '#' : 'a' + tt;
+                        if (x == px && (y == py || y == py - 1)) ch = 'K';
+                        fputc(ch, f);
+                    }
+                    fputc('\n', f);
+                }
+            }
             fflush(f);
             bot_stop();
         }
