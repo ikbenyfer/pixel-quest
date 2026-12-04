@@ -486,8 +486,8 @@ static void gen_level(int w, int idx) {
     }
     if (coopMode) {   /* co-op plan: power gates of this world mixed with puzzles for two (codes 100+) */
         np = 0;
-        int nc = 2 + idx, npw = 2 + (idx + w) / 3;
-        for (int k = 0; k < nc + npw && np < 12; k++) {
+        int nc = 2 + idx, npw = 2 + (idx + w) / 3, total = nc + npw;
+        for (int k = 0; k < total && np < 12; k++) {
             if (k % 2 == 0 && nc > 0) { plan[np++] = 100 + (k / 2 + idx + w) % 3; nc--; }
             else if (npw > 0) { plan[np++] = (k % 3 == 1) ? w : rni(&GR, 0, w); npw--; }
             else if (nc > 0) { plan[np++] = 100 + (k + w) % 3; nc--; }
@@ -502,7 +502,9 @@ static void gen_level(int w, int idx) {
         if (np && nextGate < np && prog > 0.12f + 0.75f * nextGate / np) {
             if (idx == 3 && w == 6 && !coopMode && nextGate >= 1 && nextGate <= 4) { gate(plan[nextGate]); nextGate++; continue; } /* chained puzzle */
             int gp = plan[nextGate++];
-            if (gp == 100) coop_gate(); else if (gp == 101) coop_bridge(); else if (gp == 102) coop_double(); else gate(gp);
+            if (gp == 100) coop_gate(); else if (gp == 101) coop_bridge(); else if (gp == 102) coop_double();
+            else if (gp == PW_LIGHT && coopMode) { seg_flat(4, 0); sign_at(gx - 2, gy, gp); wall_cols(gx, 2, gy - 3, gy - 1, T_VOID); gx += 2; seg_flat(3, 0); }
+            else gate(gp);
             seg_flat(2, 0); continue;
         }
         if (cps < 2 && prog > (cps + 1) / 3.f) { checkpoint_here(); cps++; continue; }
