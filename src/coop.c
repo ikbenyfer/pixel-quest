@@ -32,7 +32,7 @@ static int coop_unlocked(int w, int l) {
 enum { CO_MENU, CO_HOSTWAIT, CO_TYPE, CO_JOINWAIT, CO_SELECT };
 static int coopStep, coopSel, coopHost, coopW, coopL, coopPeerBuild, coopPeerSeen, coopPeerAlive;
 static char coopCode[8], coopTyped[8], coopMsg[96];
-static int coopKeyEnter, coopKeyEsc;
+static int coopKeyEnter, coopKeyEsc; static char coopPick = 'A';
 static NetConn coopNet;
 static SaveData coopSDBackup;
 static int coopInLevel, coopTeleCD, coopPauseSel, coopSendT, coopHelloT;
@@ -316,8 +316,20 @@ static void coop_lobby_update(void) {
             else { state = ST_TITLE; menuSel = 0; music_play(TR_TITLE); }
         }
         break;
-    case CO_TYPE:
+    case CO_TYPE: {
+        if (GPRESSED(K_BACK) && !coopTyped[0]) back = 1;
         if (back) { coopStep = CO_MENU; return; }
+        int n = (int)strlen(coopTyped);
+        if (GPRESSED(K_UP) || GPRESSED(K_DOWN)) {
+            static const char L4[] = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+            int cur = 0; for (int i = 0; i < 24; i++) if (L4[i] == coopPick) cur = i;
+            cur = (cur + (GPRESSED(K_UP) ? 23 : 1)) % 24; coopPick = L4[cur]; sfx(SFX_MOVE);
+        }
+        if (!coopPick) coopPick = 'A';
+        if ((GPRESSED(K_RIGHT) || GPRESSED(K_CONFIRM)) && n < 4) { coopTyped[n] = coopPick; coopTyped[n + 1] = 0; sfx(SFX_SELECT); }
+        else if (GPRESSED(K_CONFIRM) && n == 4) typedEnter = 1;
+        else if ((GPRESSED(K_LEFT) || GPRESSED(K_BACK)) && n > 0) { coopTyped[n - 1] = 0; sfx(SFX_MOVE); }
+        }
         if (typedEnter && strlen(coopTyped) == 4) {
             memcpy(coopCode, coopTyped, 5); coopHost = 0;
             coop_enter_mode(); coop_connect(); coopStep = CO_JOINWAIT; sfx(SFX_SELECT);
@@ -363,9 +375,14 @@ static void coop_lobby_draw(void) {
             int bx = SW / 2 - 44 + i * 22;
             panel(bx, 78, 18, 22, C(0x221a3a), C(0x6a5a9a), C(0x9a8ac8));
             if (coopTyped[i]) { char c[2] = {coopTyped[i], 0}; draw_text_big_c(bx + 9, 82, c, C(0xfff0a0), C(0x1a0a2a), 2); }
-            else if (i == (int)strlen(coopTyped) && (gframe / 20) % 2) rectf(bx + 5, 94, 8, 2, C(0xfff0a0));
+            else if (i == (int)strlen(coopTyped)) {
+                char c[2] = {coopPick, 0};
+                draw_text_big_c(bx + 9, 82, c, (gframe / 15) % 2 ? C(0x8a80a8) : C(0x5a5070), C(0x1a0a2a), 2);
+                if ((gframe / 20) % 2) rectf(bx + 5, 98, 8, 2, C(0xfff0a0));
+            }
         }
-        draw_text_c(SW / 2, 116, "[Enter] verbinden   [Backspace] wissen   [Esc] terug", C(0x9a90b8));
+        draw_text_c(SW / 2, 104, "Controller / scherm: omhoog/omlaag = letter, rechts of A = volgende", C(0x8a80a8));
+        draw_text_c(SW / 2, 118, "[Enter] of A verbinden   [Backspace] wissen   [Esc] terug", C(0x9a90b8));
         break;
     case CO_HOSTWAIT: case CO_JOINWAIT:
         if (coopStep == CO_HOSTWAIT) {

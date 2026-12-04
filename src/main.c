@@ -64,6 +64,7 @@ EM_JS(int, js_load, (const char *key, void *data, int n), {
     return 1;
 });
 EM_JS(void, js_remove, (const char *key), { try { localStorage.removeItem(UTF8ToString(key)); } catch (e) {} });
+EM_JS(void, js_touch_init, (int *mask), { Module.pqTouch = mask; if (Module.pqTouchReady) Module.pqTouchReady(); });
 static int blob_write(const char *path, const void *d, int n) { js_save(path, d, n); return 1; }
 static int blob_read(const char *path, void *d, int n) { return js_load(path, d, n); }
 static void blob_remove(const char *path) { js_remove(path); }
@@ -538,6 +539,7 @@ static void poll_input(void) {
     kdown[K_CONFIRM] = KK(RETURN) || KK(SPACE) || KK(Z) || KK(KP_ENTER); kdown[K_BACK] = KK(ESCAPE) || KK(BACKSPACE) || KK(X);
     for (int i = 0; i < 8; i++) kdown[K_P1 + i] = k[SDL_SCANCODE_1 + i] || keyLatch[SDL_SCANCODE_1 + i];
     kdown[K_TELE] = KK(T);
+    memcpy(gpadPrev, gpad, sizeof gpad); memset(gpad, 0, sizeof gpad);
     memset(keyLatch, 0, sizeof keyLatch);
     for (int p = 0; p < 4; p++) {
         SDL_GameController *g = pads[p];
@@ -550,6 +552,17 @@ static void poll_input(void) {
         kdown[K_JUMP] |= GB(A); kdown[K_CONFIRM] |= GB(A); kdown[K_ATTACK] |= GB(X); kdown[K_POWER] |= GB(B) && state == ST_PLAY; kdown[K_BACK] |= GB(B) && state != ST_PLAY;
         kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START);
         #undef GB
+        gpad[K_LEFT] |= ax < -14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+        gpad[K_RIGHT] |= ax > 14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+        gpad[K_UP] |= ay < -16000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_UP);
+        gpad[K_DOWN] |= ay > 16000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        gpad[K_CONFIRM] |= SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_A);
+        gpad[K_BACK] |= SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_B);
+    }
+    /* touch screen buttons (browser on a phone or tablet) */
+    if (touchMask) {
+        touchUsed = 1;
+        for (int k = 0; k < K_N; k++) if (touchMask & (1 << k)) { kdown[k] = 1; gpad[k] = 1; }
     }
     #undef KK
 }
@@ -836,7 +849,8 @@ static void frame(void) {
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) keyLatch[e.key.keysym.scancode] = 1;
         if (e.type == SDL_KEYDOWN && state == ST_COOP) coop_key(e.key.keysym.scancode);
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
-        if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i]) pads[i] = SDL_GameControllerOpen(i); }
+        if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i] && SDL_IsGameController(i)) { pads[i] = SDL_GameControllerOpen(i); if (pads[i]) toast("Controller verbonden!"); } }
+        if (e.type == SDL_CONTROLLERDEVICEREMOVED) { for (int p = 0; p < 4; p++) if (pads[p] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[p])) == e.cdevice.which) { SDL_GameControllerClose(pads[p]); pads[p] = NULL; } }
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
     }
     const double step = 1.0 / 60.0;
@@ -948,6 +962,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < SDL_NumJoysticks() && i < 4; i++) if (SDL_IsGameController(i)) pads[i] = SDL_GameControllerOpen(i);
     if (!save_read(&SD)) memset(&SD, 0, sizeof SD);
     menuSel = SD.magic ? 0 : 1;
+#ifdef __EMSCRIPTEN__
+    js_touch_init(&touchMask);
+#endif
     state = ST_TITLE;
     music_play(TR_TITLE);
     loopFreq = SDL_GetPerformanceFrequency(); loopLast = SDL_GetPerformanceCounter();

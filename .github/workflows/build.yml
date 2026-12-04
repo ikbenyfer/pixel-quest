@@ -69,8 +69,8 @@ jobs:
             -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
             '-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$UTF8ToString' --shell-file shell_build.html
           # load the new game files on every update instead of an old cached copy
-          sed -i 's/src="index.js"/src="index.js?v=${{ github.run_number }}"/' site/index.html
-          grep -o 'index.js[^"]*' site/index.html
+          sed -i -E 's/src="?index\.js"?/src="index.js?v=${{ github.run_number }}"/' site/index.html
+          grep -o 'index.js?v=[0-9]*' site/index.html || { echo "cache-busting failed"; exit 1; }
           ls -la site
       - uses: actions/upload-pages-artifact@v3
         with:
