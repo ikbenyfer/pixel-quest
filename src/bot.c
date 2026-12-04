@@ -9,7 +9,7 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 16, BOT_MACROS = 64 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 66 };
 #define BEDGE (1 << 30)   /* segment flag: stop as soon as we stand at the edge of a drop */
 
 /* everything the simulation can change (particles are cosmetic and handled separately) */
@@ -19,7 +19,7 @@ typedef struct {
     int pcd[PW_N];
     int timeStopT, lightRevealT, hitstop, flashT, shakeT, state, gframe, hz, wrev;
     int clearRequested, levelCoins, levelShard, levelSecrets, levelFrames, dialogActive, npcTalkCD, bannerT, fadeT, toastT;
-    float cpX, cpY, camfx, camfy, lumiX, lumiY; int camx, camy;
+    float cpX, cpY, camfx, camfy, lumiX, lumiY, camLook, camGroundY; int camx, camy;
     u32 rng;
     int kd[K_N], kp[K_N];
 } BotSnap;
@@ -34,7 +34,7 @@ static void bot_save(BotSnap *s) {
     s->state = state; s->gframe = gframe; s->hz = PQ_hazard; s->wrev = PQ_worldRev;
     s->clearRequested = clearRequested; s->levelCoins = levelCoins; s->levelShard = levelShard; s->levelSecrets = levelSecrets; s->levelFrames = levelFrames;
     s->dialogActive = dialogActive; s->npcTalkCD = npcTalkCD; s->bannerT = bannerT; s->fadeT = fadeT; s->toastT = toastT;
-    s->cpX = cpX; s->cpY = cpY; s->camfx = camfx; s->camfy = camfy; s->lumiX = lumiX; s->lumiY = lumiY; s->camx = camx; s->camy = camy;
+    s->cpX = cpX; s->cpY = cpY; s->camfx = camfx; s->camfy = camfy; s->camLook = camLook; s->camGroundY = camGroundY; s->lumiX = lumiX; s->lumiY = lumiY; s->camx = camx; s->camy = camy;
     s->rng = rng_s; memcpy(s->kd, kdown, sizeof kdown); memcpy(s->kp, kprev, sizeof kprev);
 }
 static void bot_load(const BotSnap *s) {
@@ -48,7 +48,7 @@ static void bot_load(const BotSnap *s) {
     state = s->state; gframe = s->gframe; PQ_hazard = s->hz; PQ_worldRev = s->wrev;
     clearRequested = s->clearRequested; levelCoins = s->levelCoins; levelShard = s->levelShard; levelSecrets = s->levelSecrets; levelFrames = s->levelFrames;
     dialogActive = s->dialogActive; npcTalkCD = s->npcTalkCD; bannerT = s->bannerT; fadeT = s->fadeT; toastT = s->toastT;
-    cpX = s->cpX; cpY = s->cpY; camfx = s->camfx; camfy = s->camfy; lumiX = s->lumiX; lumiY = s->lumiY; camx = s->camx; camy = s->camy;
+    cpX = s->cpX; cpY = s->cpY; camfx = s->camfx; camfy = s->camfy; camLook = s->camLook; camGroundY = s->camGroundY; lumiX = s->lumiX; lumiY = s->lumiY; camx = s->camx; camy = s->camy;
     rng_s = s->rng; memcpy(kdown, s->kd, sizeof kdown); memcpy(kprev, s->kp, sizeof kprev);
 }
 
@@ -127,6 +127,8 @@ static int bot_macro(int id, BotSeg *o) {
         SEG(BSEL(PW_SHADOW), 1); SEG(PW, 1);
         for (int k = 0; k < 5; k++) { SEG(J | R, id == 62 ? 10 : 22); SEG(R, id == 62 ? 20 : 12); }
         SEG(0, -90); break;
+    /* walk back to a spring a few tiles behind, bounce, steer forward */
+    case 64: case 65: SEG(Lf, id == 64 ? 26 : 44); SEG(Lf, 8); SEG(R, 70); SEG(R, -90); break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
@@ -270,7 +272,7 @@ static void bot_diag(FILE *f) {
         if (!n) continue;
         bot_load(&base);
         int r = bot_run(sg, n);
-        fprintf(f, "     move %2d: %-6s dx %+7.1f dy %+7.1f settled %d\n", id, r > 0 ? "GOAL" : r < 0 ? "HAZARD" : "ok", P.x - base.P.x, P.y - base.P.y, bot_settled());
+        fprintf(f, "     move %2d: %-6s dx %+7.1f dy %+7.1f settled %d hp %d dead %d hz %d state %d\n", id, r > 0 ? "GOAL" : r < 0 ? "HAZARD" : "ok", P.x - base.P.x, P.y - base.P.y, bot_settled(), P.hp, P.dead, PQ_hazard - base.hz, state);
     }
     bot_load(&base);
     simMute--;
@@ -283,7 +285,7 @@ static int botPhase, botN, botS, botF, botStep, botFails, botBossT, botKeys[K_N]
 static int botReplans, botGaveUp; static float botLastDev;   /* diagnostics for the autotest */
 static BotSnap botLive;
 static Part botParts[MAX_PART];
-static void bot_start(void) { botMode = 1; botUsed = 1; botPhase = BOT_IDLE; botFails = 0; botBossT = 0; bvisitCap = 3; botReplans = 0; botGaveUp = 0; botLastDev = 0; toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
+static void bot_start(void) { botMode = 1; botUsed = 1; SD.flags[11] = 1; botPhase = BOT_IDLE; botFails = 0; botBossT = 0; bvisitCap = 3; botReplans = 0; botGaveUp = 0; botLastDev = 0; toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
 static void bot_stop(void) { botMode = 0; botPhase = BOT_IDLE; memset(kdown, 0, sizeof kdown); }
 
 /* Lumi fights a boss with the eight powers (same rules the real attacks follow) */

@@ -153,6 +153,9 @@ typedef struct {
 } SaveData;
 
 typedef struct { int music, sfx, shake, fullscreen, scale, timer; } Settings;
+/* speedrun leaderboard (local, per computer / browser). Runs where Lumi helped don't count. */
+typedef struct { int magic; int lv[8][5][5]; int full[5]; } Times;
+static Times TM;
 
 /* ---------- speakers ---------- */
 enum {
@@ -163,7 +166,7 @@ typedef struct { int who; const char *text; } Line;
 typedef struct { const Line *lines; int n; } Dialog;
 
 /* ---------- game states ---------- */
-enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM, ST_BOTASK };
+enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM, ST_BOTASK, ST_TIMES };
 
 /* ---------- input ---------- */
 enum { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_JUMP, K_ATTACK, K_POWER, K_DASH, K_PREV, K_NEXT, K_NOVA, K_PAUSE, K_CONFIRM, K_BACK,

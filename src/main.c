@@ -30,6 +30,23 @@ static int running = 1, testMode = 0;
 static int seenStart[8][5], bossIntroSeen[8];
 static int powerT, clearT, fadeT, confirmKind, confirmSel;
 static int keepDeaths, botAskAt = 5, botAskSel;
+static char timesPath[512];
+static int lastRank = -1, lastPB, timesPage;
+static void fmt_time(char *o, int n, int frames) {
+    int cs = (frames % 60) * 100 / 60, s = frames / 60;
+    if (s >= 3600) snprintf(o, n, "%d:%02d:%02d.%02d", s / 3600, (s / 60) % 60, s % 60, cs);
+    else snprintf(o, n, "%d:%02d.%02d", s / 60, s % 60, cs);
+}
+static int times_insert(int *t, int frames) {   /* returns rank 0..4, or -1 */
+    int r = 0;
+    while (r < 5 && t[r] && t[r] <= frames) r++;
+    if (r >= 5) return -1;
+    for (int k = 4; k > r; k--) t[k] = t[k - 1];
+    t[r] = frames;
+    return r;
+}
+static void times_write(void) { if (!testMode) { TM.magic = 0x50515452; blob_write(timesPath, &TM, sizeof TM); } }
+static void times_read(void) { Times t; if (blob_read(timesPath, &t, sizeof t) && t.magic == 0x50515452) TM = t; }
 
 /* ---------- save / settings ---------- */
 /* Desktop: files in the user's app-data folder. Web: the browser's localStorage. */
@@ -109,7 +126,11 @@ static void on_player_respawn(void) {
     P.inv = 60;
     if (!botMode && !testMode && levelDeaths >= botAskAt) { state = ST_BOTASK; botAskSel = 0; botAskAt = levelDeaths + 5; sfx(SFX_SELECT); }
 }
-static void level_clear(void) { state = ST_CLEAR; clearT = 0; sfx(SFX_CLEAR); music_play(TR_SILENT); }
+static void level_clear(void) {
+    state = ST_CLEAR; clearT = 0; sfx(SFX_CLEAR); music_play(TR_SILENT);
+    lastRank = -1; lastPB = TM.lv[L.world][L.idx][0];
+    if (!simMute && !testMode && !botUsed) { lastRank = times_insert(TM.lv[L.world][L.idx], levelFrames); if (lastRank >= 0) times_write(); }
+}
 static void finalize_clear(void) {
     int w = L.world, l = L.idx;
     SD.done[w][l] = 1;
@@ -155,6 +176,7 @@ static void dialog_after(int after) {
         break;
     case AF_FINALE:
         SD.done[7][4] = 1; SD.worldsCleared = 8; SD.finished = 1; SD.coins += levelCoins; SD.totalCoins += levelCoins; SD.cpW = -1;
+        if (!SD.flags[11] && !testMode && !simMute && times_insert(TM.full, SD.playFrames) >= 0) { times_write(); toast("Nieuwe speedrun-tijd voor het hele spel!"); }
         save_write();
         state = ST_ENDING; slideIdx = 0; slideChars = 0; slideT = 0;
         music_play(TR_END);
@@ -218,23 +240,29 @@ static void update(void) {
     switch (state) {
     case ST_TITLE: {
         int has = SD.magic != 0;
-        menu_nav(&menuSel, 5);
-        if (!has && menuSel == 0 && (PRESSED(K_UP) || PRESSED(K_DOWN))) menuSel = PRESSED(K_UP) ? 4 : 1;
+        menu_nav(&menuSel, 6);
+        if (!has && menuSel == 0 && (PRESSED(K_UP) || PRESSED(K_DOWN))) menuSel = PRESSED(K_UP) ? 5 : 1;
         if (PRESSED(K_CONFIRM)) {
             sfx(SFX_SELECT);
             switch (menuSel) {
             case 0: if (has) continue_game(); break;
             case 1: if (has) { state = ST_CONFIRM; confirmKind = 0; confirmSel = 1; } else start_new_game(); break;
             case 2: state = ST_SETTINGS; settingsReturn = ST_TITLE; setSel = 0; break;
-            case 3: state = ST_CREDITS; creditsY = SH; creditsEnding = 0; music_play(TR_CREDITS); break;
+            case 3: state = ST_TIMES; timesPage = 0; break;
+            case 4: state = ST_CREDITS; creditsY = SH; creditsEnding = 0; music_play(TR_CREDITS); break;
 #ifndef __EMSCRIPTEN__
-            case 4: running = 0; break;
+            case 5: running = 0; break;
 #else
-            case 4: toast("Sluit het tabblad om te stoppen. Je voortgang is opgeslagen."); break;
+            case 5: toast("Sluit het tabblad om te stoppen. Je voortgang is opgeslagen."); break;
 #endif
             }
         }
         break; }
+    case ST_TIMES:
+        if (PRESSED(K_LEFT)) { timesPage = (timesPage + 8) % 9; sfx(SFX_MOVE); }
+        if (PRESSED(K_RIGHT)) { timesPage = (timesPage + 1) % 9; sfx(SFX_MOVE); }
+        if ((PRESSED(K_BACK) || PRESSED(K_CONFIRM) || PRESSED(K_PAUSE))) { state = ST_TITLE; sfx(SFX_SELECT); }
+        break;
     case ST_CONFIRM:
         if (PRESSED(K_LEFT) || PRESSED(K_RIGHT)) { confirmSel ^= 1; sfx(SFX_MOVE); }
         if (PRESSED(K_BACK) && !PRESSED(K_CONFIRM)) { state = confirmKind == 0 ? ST_TITLE : ST_SETTINGS; }
@@ -366,6 +394,31 @@ static void draw_play_overlay(void) {
 static void draw(void) {
     switch (state) {
     case ST_TITLE: draw_title(); break;
+    case ST_TIMES: {
+        draw_title(); dim_screen(190);
+        panel(16, 10, SW - 32, SH - 20, C(0x161028), C(0xffd060), C(0xffffff));
+        draw_text_big_c(SW / 2, 18, "SPEEDRUN TIJDEN", C(0xfff0a0), C(0x1a0a2a), 2);
+        char s[160], tb[5][24];
+        if (timesPage == 0) {
+            draw_text_c(SW / 2, 42, "<  Hele spel (speeltijd in levels)  >", C(0xa8f0ff));
+            for (int r = 0; r < 5; r++) {
+                if (TM.full[r]) fmt_time(tb[0], 24, TM.full[r]); else snprintf(tb[0], 24, "--");
+                snprintf(s, sizeof s, "%d.  %s", r + 1, tb[0]);
+                draw_text_c(SW / 2, 64 + r * 16, s, r == 0 && TM.full[0] ? C(0xffe27a) : C(0xe0d8f8));
+            }
+        } else {
+            int w = timesPage - 1;
+            snprintf(s, sizeof s, "<  Wereld %d  >", w + 1); draw_text_c(SW / 2, 42, s, POWER_COL[w]);
+            for (int l = 0; l < 5; l++) {
+                int y = 58 + l * 26;
+                snprintf(s, sizeof s, "%d-%d %s", w + 1, l + 1, LEVEL_NAMES[w][l]); draw_text_sh(30, y, s, C(0xfff6e0));
+                for (int r = 0; r < 3; r++) { if (TM.lv[w][l][r]) fmt_time(tb[r], 24, TM.lv[w][l][r]); else snprintf(tb[r], 24, "--"); }
+                snprintf(s, sizeof s, "1. %-10s 2. %-10s 3. %s", tb[0], tb[1], tb[2]);
+                draw_text_sh(42, y + 11, s, TM.lv[w][l][0] ? C(0xffe27a) : C(0x8a80a8));
+            }
+        }
+        draw_text_c(SW / 2, SH - 22, "[Links/Rechts] wisselen   [Esc] terug   - met Lumi's hulp telt niet", C(0x9a90b8));
+        break; }
     case ST_CONFIRM: {
         if (confirmKind == 0) draw_title(); else draw_settings();
         dim_screen(150);
@@ -415,7 +468,12 @@ static void draw(void) {
                 snprintf(s, sizeof s, "Lumenscherf: %s", !L.hasShard ? "-" : (levelShard || SD.shard[L.world][L.idx]) ? "gevonden!" : "nog verborgen..."); draw_text_c(SW / 2, 88, s, C(0xa8f0ff));
                 snprintf(s, sizeof s, "Geheimen ontdekt: %d", levelSecrets); draw_text_c(SW / 2, 100, s, C(0xd8c8ff));
                 if (botUsed) draw_text_c(SW / 2, 124, "Gespeeld met hulp van Lumi", C(0x9af0ff));
-                int sec = levelFrames / 60; snprintf(s, sizeof s, "Tijd: %d:%02d", sec / 60, sec % 60); draw_text_c(SW / 2, 112, s, C(0xd8d0f0));
+                { char tb[24]; fmt_time(tb, sizeof tb, levelFrames);
+                  if (lastRank == 0) snprintf(s, sizeof s, "Tijd: %s  - NIEUW RECORD!", tb);
+                  else if (lastRank > 0) snprintf(s, sizeof s, "Tijd: %s  (#%d op het bord)", tb, lastRank + 1);
+                  else if (botUsed) snprintf(s, sizeof s, "Tijd: %s", tb);
+                  else { char pb[24]; fmt_time(pb, sizeof pb, lastPB); snprintf(s, sizeof s, "Tijd: %s  (record %s)", tb, pb); }
+                  draw_text_c(SW / 2, 112, s, lastRank == 0 && (gframe / 15) % 2 ? C(0xfff0a0) : C(0xd8d0f0)); }
                 if (clearT > 50 && (gframe / 20) % 2) draw_text_c(SW / 2, 140, "[Enter] Verder", C(0xffffff));
             }
         }
@@ -746,13 +804,16 @@ int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
     snprintf(savePath, sizeof savePath, "pixelquest_save");
     snprintf(setPath, sizeof setPath, "pixelquest_settings");
+    snprintf(timesPath, sizeof timesPath, "pixelquest_times");
 #else
     char *pref = SDL_GetPrefPath("PixelQuest", "EightPowers");
     snprintf(savePath, sizeof savePath, "%ssave.dat", pref ? pref : "");
     snprintf(setPath, sizeof setPath, "%ssettings.dat", pref ? pref : "");
+    snprintf(timesPath, sizeof timesPath, "%stimes.dat", pref ? pref : "");
     if (pref) SDL_free(pref);
 #endif
     settings_read();
+    times_read();
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     win = SDL_CreateWindow("Pixel Quest: The Eight Powers", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SW * ST.scale, SH * ST.scale, SDL_WINDOW_RESIZABLE | (ST.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }

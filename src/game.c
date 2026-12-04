@@ -16,7 +16,7 @@ static float cpX, cpY;
 static int toastT;
 static char toastMsg[128];
 static float lumiX, lumiY;
-static float camfx, camfy;
+static float camfx, camfy, camLook, camGroundY;
 static int bannerT;
 static int pcd[PW_N];
 static const int PCD_MAX[PW_N] = {34, 22, 20, 45, 30, 360, 480, 50};
@@ -398,7 +398,7 @@ static void player_update(void) {
     /* horizontal movement */
     int under = tile_at((int)(cx / TS), (int)((p->y + p->h + 1) / TS));
     p->onIce = p->onground && (under == T_ICE || (L.slippery && (under == T_SOLID || under == T_BRICK)));
-    float maxr = 2.1f, acc = p->onground ? (p->onIce ? 0.08f : 0.3f) : 0.2f, fric = p->onground ? (p->onIce ? 0.035f : 0.32f) : 0.08f;
+    float maxr = 2.1f, acc = p->onground ? (p->onIce ? 0.08f : 0.3f) : 0.26f, fric = p->onground ? (p->onIce ? 0.035f : 0.32f) : 0.2f;
     if (p->inWater) { maxr = mastery ? 2.5f : 1.1f; acc = 0.15f; fric = 0.08f; }
     if (p->dashT > 0) {
         p->dashT--;
@@ -472,9 +472,9 @@ static void player_update(void) {
             if (p->coyote > 0) { p->vy = -5.4f; p->coyote = 0; p->jumpbuf = 0; p->jumpheld = 1; sfx(SFX_JUMP); for (int i = 0; i < 4; i++) spawn_part(cx, p->y + p->h, frnd2(), -frnd() * 0.5f, 0, 14, C(0xe8e0d0), PT_SMOKE, 1, 0); }
             else if (has_power(PW_WIND) && p->airjumps > 0) { p->vy = -4.8f; p->airjumps = 0; p->jumpbuf = 0; p->jumpheld = 1; sfx(SFX_WIND); for (int i = 0; i < 10; i++) spawn_part(cx, p->y + p->h, frnd2() * 2, frnd() * 0.6f, 0, 20, C(0xe8f8ff), PT_RING, 1, 1); }
         }
-        if (!DOWN(K_JUMP) && p->jumpheld && p->vy < -1.5f) { p->vy *= 0.5f; p->jumpheld = 0; }
+        if (!DOWN(K_JUMP) && p->jumpheld && p->vy < -1.8f) { p->vy = -1.8f; p->jumpheld = 0; }   /* let go early: small hop */
         if (p->vy >= 0) p->jumpheld = 0;
-        p->vy += 0.32f;
+        p->vy += (p->jumpheld && p->vy < 0) ? 0.27f : 0.34f;   /* holding jump floats you higher */
         if (has_power(PW_WIND) && DOWN(K_JUMP) && p->vy > 0.5f && !p->onground) { p->glide = 1; p->vy = fminf(p->vy, 0.75f); if (gframe % 6 == 0) spawn_part(cx + frnd2() * 6, p->y + 2, -p->vx * 0.3f, 0.3f, 0, 20, C(0xe8f8ff), PT_DOT, 1, 1); }
         if (box_tile(p->x, p->y, p->w, p->h, T_UPDRAFT) && has_power(PW_WIND) && DOWN(K_JUMP)) { p->glide = 1; p->vy = fmaxf(p->vy - 0.75f, -3.8f); }
         if (p->vy > 5.5f) p->vy = 5.5f;
@@ -839,15 +839,24 @@ static void camera_update(int snap) {
     float tx, ty;
     if (L.isBoss && L.bossStarted) { tx = (float)(L.arenaX * TS); ty = (float)(LH * TS - SH); }
     else {
-        tx = P.x + P.w / 2 - SW / 2 + P.dir * 28 + P.vx * 10;
-        ty = P.y + P.h / 2 - SH / 2 - 10;
+        /* look ahead only while really running one way; ease slowly so tapping A/D doesn't swing the view */
+        float want = fabsf(P.vx) > 1.2f ? signf(P.vx) * 26.f : camLook;
+        camLook += (want - camLook) * 0.025f;
+        if (snap) camLook = 0;
+        tx = P.x + P.w / 2 - SW / 2 + camLook;
+        /* vertical: follow the ground you stand on; while jumping only follow when you get near the screen edge */
+        float py = P.y + P.h / 2;
+        if (P.onground || P.inWater || snap) camGroundY = py;
+        else if (py < camGroundY - 56) camGroundY = py + 56;
+        else if (py > camGroundY + 24) camGroundY = py - 24;
+        ty = camGroundY - SH / 2 - 10;
         tx = clampf(tx, 0, (float)(L.w * TS - SW));
         if (L.isBoss && !L.bossStarted) tx = fminf(tx, (float)(L.arenaX * TS));
         ty = clampf(ty, 0, (float)(LH * TS - SH));
     }
     if (snap) { camfx = tx; camfy = ty; }
-    camfx += (tx - camfx) * 0.12f;
-    camfy += (ty - camfy) * 0.1f;
+    camfx += (tx - camfx) * 0.1f;
+    camfy += (ty - camfy) * 0.08f;
     camx = (int)camfx; camy = (int)camfy;
     if (shakeT > 0) { shakeT--; camx += (int)(frnd2() * shakeM); camy += (int)(frnd2() * shakeM); if (shakeT == 0) shakeM = 0; }
 }

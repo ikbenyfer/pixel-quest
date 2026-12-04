@@ -484,9 +484,10 @@ static void gen_boss_arena(void) {
     for (int i = 0; i < 24; i++, gx++) col(gx, 15);
     int a = L.arenaX;
     switch (w) {
-    case 0: for (int i = 0; i < 4; i++) { set_tile(a + 2 + i, 11, T_ONEWAY); set_tile(a + 18 + i, 11, T_ONEWAY); } break;
-    case 1: for (int x = a; x < a + 24; x++) for (int y = 0; y < 5; y++) set_tile(x, y, T_SOLID); break;
-    case 2: for (int i = 0; i < 3; i++) { set_tile(a + 4 + i, 11, T_ONEWAY); set_tile(a + 17 + i, 11, T_ONEWAY); set_tile(a + 10 + i, 8, T_ONEWAY); set_tile(a + 11 + i, 8, T_ONEWAY); }
+    case 0: for (int i = 0; i < 4; i++) { set_tile(a + 2 + i, 12, T_ONEWAY); set_tile(a + 18 + i, 12, T_ONEWAY); } break;
+    case 1: for (int x = a; x < a + 24; x++) for (int y = 0; y < 5; y++) set_tile(x, y, T_SOLID);
+        for (int i = 0; i < 4; i++) { set_tile(a + 5 + i, 12, T_ONEWAY); set_tile(a + 15 + i, 12, T_ONEWAY); } break;
+    case 2: for (int i = 0; i < 3; i++) { set_tile(a + 4 + i, 12, T_ONEWAY); set_tile(a + 17 + i, 12, T_ONEWAY); set_tile(a + 10 + i, 9, T_ONEWAY); set_tile(a + 11 + i, 9, T_ONEWAY); }
         for (int x = a + 1; x < a + 3; x++) { set_tile(x, 15, T_LAVA); set_tile(x, 16, T_SOLID); }
         for (int x = a + 21; x < a + 23; x++) { set_tile(x, 15, T_LAVA); set_tile(x, 16, T_SOLID); }
         break;
@@ -494,9 +495,9 @@ static void gen_boss_arena(void) {
         for (int i = 0; i < 4; i++) { set_tile(a + 5 + i, 6, T_ONEWAY); set_tile(a + 15 + i, 6, T_ONEWAY); set_tile(a + 10 + i, 10, T_ONEWAY); }
         break;
     case 4: for (int x = a; x < a + 24; x++) { for (int y = 0; y < 4; y++) set_tile(x, y, T_SOLID); for (int y = 4; y < 15; y++) set_tile(x, y, T_WATER); } break;
-    case 5: for (int i = 0; i < 3; i++) { set_tile(a + 4 + i, 11, T_SHPLAT); set_tile(a + 17 + i, 11, T_SHPLAT); set_tile(a + 10 + i, 8, T_SHPLAT); set_tile(a + 11 + i, 8, T_SHPLAT); } break;
-    case 6: for (int i = 0; i < 4; i++) { set_tile(a + 3 + i, 11, T_ONEWAY); set_tile(a + 17 + i, 11, T_ONEWAY); } break;
-    case 7: for (int i = 0; i < 3; i++) { set_tile(a + 3 + i, 11, T_ONEWAY); set_tile(a + 18 + i, 11, T_ONEWAY); } break;
+    case 5: for (int i = 0; i < 3; i++) { set_tile(a + 4 + i, 12, T_SHPLAT); set_tile(a + 17 + i, 12, T_SHPLAT); set_tile(a + 10 + i, 9, T_SHPLAT); set_tile(a + 11 + i, 9, T_SHPLAT); } break;
+    case 6: for (int i = 0; i < 4; i++) { set_tile(a + 3 + i, 12, T_ONEWAY); set_tile(a + 17 + i, 12, T_ONEWAY); } break;
+    case 7: for (int i = 0; i < 3; i++) { set_tile(a + 3 + i, 12, T_ONEWAY); set_tile(a + 18 + i, 12, T_ONEWAY); } break;
     }
     for (int i = 0; i < 4; i++, gx++) col(gx, 15);
     L.w = gx;

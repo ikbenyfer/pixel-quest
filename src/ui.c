@@ -66,7 +66,14 @@ static void draw_hud(void) {
     /* level name small */
     snprintf(s, sizeof s, "%d-%d", L.world + 1, L.idx + 1);
     draw_text_sh(SW - 6 - text_w(s), 6, s, C(0xd8d0f0));
-    if (ST.timer) { int sec = levelFrames / 60; snprintf(s, sizeof s, "%d:%02d", sec / 60, sec % 60); draw_text_sh(SW - 6 - text_w(s), 16, s, C(0xb8b0d0)); }
+    if (ST.timer) {
+        int cs = (levelFrames % 60) * 100 / 60, sec = levelFrames / 60;
+        snprintf(s, sizeof s, "%d:%02d.%02d", sec / 60, sec % 60, cs); draw_text_sh(SW - 6 - text_w(s), 16, s, C(0xfff6e0));
+        int ts = SD.playFrames / 60;
+        snprintf(s, sizeof s, "totaal %d:%02d:%02d", ts / 3600, (ts / 60) % 60, ts % 60); draw_text_sh(SW - 6 - text_w(s), 26, s, C(0x9a90b8));
+        int pb = TM.lv[L.world][L.idx][0];
+        if (pb) { int ps = pb / 60; snprintf(s, sizeof s, "record %d:%02d.%02d", ps / 60, ps % 60, (pb % 60) * 100 / 60); draw_text_sh(SW - 6 - text_w(s), 36, s, levelFrames < pb ? C(0x8af07a) : C(0xe8707a)); }
+    }
     /* power bar */
     int bx = 6, by = SH - 22;
     int any = 0; for (int i = 0; i < 8; i++) any |= SD.powers[i];
@@ -288,7 +295,7 @@ static void draw_logo(int y) {
     draw_text_big_c(SW / 2, y + 36, t2, C(0xd8e8ff), C(0x1a0a2a), 2);
     for (int i = 0; i < 8; i++) { float a = gframe * 0.02f + i * 0.785f; int ox = SW / 2 + (int)(cosf(a) * 120), oy = y + 16 + (int)(sinf(a) * 30); glow(ox, oy, 10, POWER_COL[i], 0.6f); circf(ox, oy, 2, POWER_COL[i]); }
 }
-static const char *TITLE_ITEMS[5] = {"Verder spelen", "Nieuw spel", "Instellingen", "Credits", "Afsluiten"};
+static const char *TITLE_ITEMS[6] = {"Verder spelen", "Nieuw spel", "Instellingen", "Speedrun tijden", "Credits", "Afsluiten"};
 static void draw_title(void) {
     int t = gframe;
     grad_rows(0, SH, C(0x2a3a8a), C(0xf0b890));
@@ -304,8 +311,8 @@ static void draw_title(void) {
     int lx = 90 + (int)(sinf(t * 0.04f) * 6), ly = 148 + (int)(sinf(t * 0.07f) * 4);
     glow(lx, ly, 16, C(0x9af0ff), 0.6f); blit(&sLumi[(t / 8) % 2], lx - 7, ly - 6, 0);
     int has = SD.magic != 0;
-    for (int i = 0; i < 5; i++) {
-        int y = 120 + i * 15;
+    for (int i = 0; i < 6; i++) {
+        int y = 116 + i * 15;
         int dis = i == 0 && !has;
         u32 c = dis ? C(0x6a6080) : (i == menuSel ? C(0xfff0a0) : C(0xe0d8f8));
         if (i == menuSel) { int w = text_w(TITLE_ITEMS[i]) + 20; panel(SW / 2 - w / 2, y - 4, w, 15, WITHA(C(0x1a1030), 200), C(0xc8a0ff), C(0xffffff)); blit(&sPowerIcon[(gframe / 30) % 8], SW / 2 - w / 2 - 14, y - 3, 0); }
@@ -420,7 +427,7 @@ static void draw_inventory(void) {
     draw_text_sh(x + w - 8 - text_w(s), y + 6, s, C(0xa8f0ff));
 }
 static int setSel;
-static const char *SET_ITEMS[8] = {"Muziek", "Geluidseffecten", "Schermschudden", "Volledig scherm", "Venstergrootte", "Speeltijd tonen", "Savebestand wissen", "Terug"};
+static const char *SET_ITEMS[8] = {"Muziek", "Geluidseffecten", "Schermschudden", "Volledig scherm", "Venstergrootte", "Speedrun-timer", "Savebestand wissen", "Terug"};
 static void draw_settings(void) {
     dim_screen(160);
     int x = 60, y = 20, w = SW - 120, h = SH - 40;
