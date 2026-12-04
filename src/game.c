@@ -412,9 +412,14 @@ static void player_update(void) {
         for (int ty = (int)floorf(p->y / TS); ty <= (int)floorf((p->y + p->h - 1) / TS); ty++) {
             int t = tile_at(tx, ty);
             if (t == T_BREAK) { break_tile(tx, ty); sfx(SFX_BREAK); shake(6, 2); }
-            if (t == T_BURN && p->dashMode == PW_FIRE) ignite_tile(tx, ty);
+            if (t == T_BURN && p->dashMode == PW_FIRE) { /* a flame dash burns straight through */
+                for (int yy = 0; yy < LH; yy++) for (int xx = tx; xx <= tx + 1; xx++) if (tile_at(xx, yy) == T_BURN) { break_tile(xx, yy); burst(xx * TS + 8, yy * TS + 8, 6, C(0xff8a2a), 2, PT_EMBER, 1); }
+                sfx(SFX_BURN); shake(6, 2);
+            }
             if (t == T_VOID && p->dashMode == PW_LIGHT) { break_tile(tx, ty); sfx(SFX_BREAK); }
         }
+        if (p->dashMode == PW_FIRE)
+            for (int k = 0; k < nents; k++) { Ent *e = &ents[k]; if (e->alive && e->type == E_TORCH && !e->flag && fabsf(e->x + 5 - cx) < 22 && fabsf(e->y + 9 - (p->y + 10)) < 24) { e->flag = 1; sfx(SFX_FIRE); open_doors(e->b, e->c); toast("De fakkel ontsteekt - de poort gaat open!"); } }
         if (p->dashMode == PW_ICE) freeze_water_at((int)(cx / TS), (int)((p->y + p->h + 2) / TS), 1);
         if (p->dashMode == PW_LIGHT) lightRevealT = imax(lightRevealT, 120);
         if (p->dashT == 0) { p->vx *= 0.4f; if (p->dashDY < 0) p->vy = -2; }

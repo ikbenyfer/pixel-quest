@@ -17,7 +17,7 @@ typedef struct {
     Player P; Proj projs[MAX_PROJ]; Part parts[MAX_PART]; Boss B; SaveData SD;
     int pcd[PW_N];
     int timeStopT, lightRevealT, hitstop, flashT, shakeT, state, gframe, hz;
-    int levelCoins, levelShard, levelSecrets, levelFrames, dialogActive, npcTalkCD, bannerT, fadeT, toastT;
+    int clearRequested, levelCoins, levelShard, levelSecrets, levelFrames, dialogActive, npcTalkCD, bannerT, fadeT, toastT;
     float cpX, cpY, camfx, camfy, lumiX, lumiY; int camx, camy;
     u32 rng;
     int kd[K_N], kp[K_N];
@@ -30,7 +30,7 @@ static void bot_save(BotSnap *s) {
     memcpy(s->pcd, pcd, sizeof pcd);
     s->timeStopT = timeStopT; s->lightRevealT = lightRevealT; s->hitstop = hitstop; s->flashT = flashT; s->shakeT = shakeT;
     s->state = state; s->gframe = gframe; s->hz = PQ_hazard;
-    s->levelCoins = levelCoins; s->levelShard = levelShard; s->levelSecrets = levelSecrets; s->levelFrames = levelFrames;
+    s->clearRequested = clearRequested; s->levelCoins = levelCoins; s->levelShard = levelShard; s->levelSecrets = levelSecrets; s->levelFrames = levelFrames;
     s->dialogActive = dialogActive; s->npcTalkCD = npcTalkCD; s->bannerT = bannerT; s->fadeT = fadeT; s->toastT = toastT;
     s->cpX = cpX; s->cpY = cpY; s->camfx = camfx; s->camfy = camfy; s->lumiX = lumiX; s->lumiY = lumiY; s->camx = camx; s->camy = camy;
     s->rng = rng_s; memcpy(s->kd, kdown, sizeof kdown); memcpy(s->kp, kprev, sizeof kprev);
@@ -41,7 +41,7 @@ static void bot_load(const BotSnap *s) {
     memcpy(pcd, s->pcd, sizeof pcd);
     timeStopT = s->timeStopT; lightRevealT = s->lightRevealT; hitstop = s->hitstop; flashT = s->flashT; shakeT = s->shakeT;
     state = s->state; gframe = s->gframe; PQ_hazard = s->hz;
-    levelCoins = s->levelCoins; levelShard = s->levelShard; levelSecrets = s->levelSecrets; levelFrames = s->levelFrames;
+    clearRequested = s->clearRequested; levelCoins = s->levelCoins; levelShard = s->levelShard; levelSecrets = s->levelSecrets; levelFrames = s->levelFrames;
     dialogActive = s->dialogActive; npcTalkCD = s->npcTalkCD; bannerT = s->bannerT; fadeT = s->fadeT; toastT = s->toastT;
     cpX = s->cpX; cpY = s->cpY; camfx = s->camfx; camfy = s->camfy; lumiX = s->lumiX; lumiY = s->lumiY; camx = s->camx; camy = s->camy;
     rng_s = s->rng; memcpy(kdown, s->kd, sizeof kdown); memcpy(kprev, s->kp, sizeof kprev);
@@ -95,6 +95,7 @@ static int bot_macro(int id, BotSeg *o) {
     case 38: SEG(DN, 20); SEG(R, -60); break;
     case 39: SEG(BB(K_ATTACK) | R, 1); SEG(R, 12); SEG(BB(K_ATTACK) | R, 1); SEG(R, 12); break;
     }
+    if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
     return n;
 }
