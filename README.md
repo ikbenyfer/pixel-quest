@@ -26,7 +26,7 @@ Voortgang en instellingen worden automatisch opgeslagen in
 | Dialoog overslaan | Esc | Start |
 | Volledig scherm | F11 of Alt+Enter | – |
 
-Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (vorst-, vlam-, storm-, golf-, fase-, chrono- of lichtdash).
+Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (vorst-, vlam-, storm-, golf-, fase-, chrono- of lichtdash). Een vlamdash brandt in één keer door brandbare muren en steekt fakkels aan.
 
 ## Inhoud
 
@@ -35,6 +35,7 @@ Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (v
 - Munten, verborgen kamers, 32 lumenscherven, checkpoints, bewegende, brekende en verende platforms
 - Verhaal met intro, dialogen, terugkerende personages (Fenn, Halvard, Ignis, Nerea, Mara), baas-scènes, finale en epiloog
 - Fenn's winkel op de wereldkaart: koop extra hartcontainers met je munten
+- Hulp van Lumi: ga je 5 keer dood in één level, dan biedt Lumi aan het level voor je te spelen. Druk op Esc om het zelf weer over te nemen.
 - Eigen muziek per wereld en per baas, plus geluidseffecten, allemaal real-time gesynthetiseerd
 
 ## Zelf bouwen

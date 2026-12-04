@@ -574,6 +574,32 @@ static int run_autotest(void) {
                 fflush(f);
             }
     }
+    fprintf(f, "\nLive Lumi helper (the in-game bot: think a little each frame, then play):\n");
+    for (int w = 0; w < 8; w++)
+        for (int l = 0; l < 5; l++) {
+            new_game();
+            for (int k = 0; k < 8; k++) SD.powers[k] = k < w || (k == w && l >= 1);
+            SD.maxhp = 4;
+            load_level(w, l, -1); flush_dialog();
+            simMute++;
+            bot_start();
+            int fr = 0, think = 0, res = 0, worst = 0;
+            for (; fr < 60 * 60 * 15; fr++) {
+                memset(kdown, 0, sizeof kdown);
+                if (state != ST_PLAY) { res = state == ST_CLEAR || state == ST_POWER; break; }
+                if (!botMode) break;
+                Uint32 t1 = SDL_GetTicks();
+                int run = bot_drive();
+                worst = imax(worst, (int)(SDL_GetTicks() - t1));
+                if (!run) { think++; continue; }
+                update_play(); flush_dialog();
+            }
+            simMute--;
+            if (!res) fails++;
+            fprintf(f, "%d-%d %-22s %s %6d frames (%d thinking), slowest frame %d ms, tile %d of %d\n", w + 1, l + 1, LEVEL_NAMES[w][l], res ? "BEATEN" : "STUCK ", fr, think, worst, (int)(P.x / TS), L.w);
+            fflush(f);
+            bot_stop();
+        }
     fprintf(f, "\nBoss fights (scripted bot using every power):\n");
     for (int w = 0; w < 8; w++) {
         load_level(w, 4, -1); flush_dialog();
