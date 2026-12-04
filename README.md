@@ -22,7 +22,8 @@ Voortgang en instellingen worden automatisch opgeslagen in
 | Vorige / volgende kracht | Q / E | LB / RT |
 | Kracht direct kiezen | 1 – 8 | – |
 | Aether Nova (alle 8 krachten, meter vol) | V / O | LT + RT |
-| Pauze / inventaris | Esc / P / Enter | Start |
+| Pauze / inventaris | Esc / P | Start |
+| Dialoog overslaan | Esc | Start |
 | Volledig scherm | F11 of Alt+Enter | – |
 
 Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (vorst-, vlam-, storm-, golf-, fase-, chrono- of lichtdash).

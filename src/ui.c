@@ -12,6 +12,9 @@ static void dialog_update(void) {
     const Line *ln = &dlg->lines[dlgLine];
     int len = utf8_len(ln->text);
     dlgT++;
+    if (PRESSED(K_PAUSE) && dlgT > 4) { /* skip the whole conversation */
+        dialogActive = 0; npcTalkCD = 30; sfx(SFX_MOVE); dialog_after(dlgAfter); return;
+    }
     if (dlgChars < len) {
         dlgChars += DOWN(K_CONFIRM) || DOWN(K_JUMP) ? 2 : 1;
         if (dlgChars % 3 == 0) sfx(ln->who == SPK_LUMI || ln->who == SPK_NEREA ? SFX_BLIP3 : (ln->who == SPK_KAEL || ln->who == SPK_FENN || ln->who == SPK_MARA) ? SFX_BLIP : SFX_BLIP2);
@@ -46,6 +49,7 @@ static void draw_dialog(void) {
         draw_text_n(tx, y + 19 + i * 10, lines[i], C(0xf4f0ff), left);
         left -= l + 1;
     }
+    { const char *hint = "[Esc] overslaan"; draw_text(x + w - 8 - text_w(hint), y + 6, hint, C(0x6a5a8a)); }
     if (dlgChars >= utf8_len(ln->text) && (gframe / 16) % 2) { int ax = x + w - 14, ay = y + h - 10; rectf(ax, ay, 5, 1, C(0xfff0a0)); rectf(ax + 1, ay + 1, 3, 1, C(0xfff0a0)); pset(ax + 2, ay + 2, C(0xfff0a0)); }
 }
 

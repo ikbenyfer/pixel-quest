@@ -429,7 +429,7 @@ static void poll_input(void) {
     #define KK(sc) (k[SDL_SCANCODE_##sc] || keyLatch[SDL_SCANCODE_##sc])
     kdown[K_LEFT] = KK(LEFT) || KK(A); kdown[K_RIGHT] = KK(RIGHT) || KK(D); kdown[K_UP] = KK(UP) || KK(W); kdown[K_DOWN] = KK(DOWN) || KK(S);
     kdown[K_JUMP] = KK(SPACE) || KK(Z) || KK(K); kdown[K_ATTACK] = KK(X) || KK(J); kdown[K_POWER] = KK(C) || KK(L); kdown[K_DASH] = KK(LSHIFT) || KK(RSHIFT) || KK(I);
-    kdown[K_PREV] = KK(Q); kdown[K_NEXT] = KK(E); kdown[K_NOVA] = KK(V) || KK(O); kdown[K_PAUSE] = KK(ESCAPE) || KK(P) || KK(RETURN);
+    kdown[K_PREV] = KK(Q); kdown[K_NEXT] = KK(E); kdown[K_NOVA] = KK(V) || KK(O); kdown[K_PAUSE] = KK(ESCAPE) || KK(P);
     kdown[K_CONFIRM] = KK(RETURN) || KK(SPACE) || KK(Z) || KK(KP_ENTER); kdown[K_BACK] = KK(ESCAPE) || KK(BACKSPACE) || KK(X);
     for (int i = 0; i < 8; i++) kdown[K_P1 + i] = k[SDL_SCANCODE_1 + i] || keyLatch[SDL_SCANCODE_1 + i];
     memset(keyLatch, 0, sizeof keyLatch);
