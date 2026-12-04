@@ -9,7 +9,7 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 16, BOT_MACROS = 66 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 68 };
 #define BEDGE (1 << 30)   /* segment flag: stop as soon as we stand at the edge of a drop */
 
 /* everything the simulation can change (particles are cosmetic and handled separately) */
@@ -129,6 +129,9 @@ static int bot_macro(int id, BotSeg *o) {
         SEG(0, -90); break;
     /* walk back to a spring a few tiles behind, bounce, steer forward */
     case 64: case 65: SEG(Lf, id == 64 ? 26 : 44); SEG(Lf, 8); SEG(R, 70); SEG(R, -90); break;
+    /* light dash and stop (break a void wall without flying into what is behind it) */
+    case 66: case 67: if (!has_power(PW_LIGHT) || !has_power(PW_DASH)) return 0;
+        SEG(BSEL(PW_LIGHT) | R, 1); if (id == 67) SEG(J | R, 6); SEG(D | R, 1); SEG(0, 30); break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
