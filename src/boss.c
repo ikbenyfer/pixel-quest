@@ -102,6 +102,7 @@ static void boss_kill(void) {
     B.dead = 1; B.deadT = 0; B.vuln = 0;
     sfx(SFX_BOOM); shake(60, 4); flashT = 20; flashC = C(0xffffff);
     for (int i = 0; i < MAX_PROJ; i++) if (projs[i].enemy) projs[i].alive = 0;
+    for (int i = 0; i < nents; i++) if (ents[i].alive && ents[i].type == E_CRUSHER && ents[i].flag == 1) { ents[i].alive = 0; burst(ents[i].x + 16, ents[i].y + 20, 12, C(0xd8c080), 2, PT_SMOKE, 0); }
 }
 static void boss_take(int dmg) {
     if (B.invT > 0 || B.dead) return;
@@ -253,7 +254,6 @@ static void ai_wolf(void) {
         if (B.x < ax + 4 || B.x + B.w > ax + SW - 4) {
             B.x = clampf(B.x, ax + 4, ax + SW - 4 - B.w);
             B.st = 4; B.t = 0; sfx(SFX_BOOM); shake(20, 4);
-            for (int k = 0; k < (B.phase ? 7 : 5); k++) { Proj *p = eproj(PR_ICICLE, ax + 20 + frnd() * 340, 5 * TS, 0, 0, 160, 6, 12); if (p) p->g = 0.2f; }
         }
         break;
     case 4: /* stunned against wall */
@@ -267,10 +267,10 @@ static void ai_wolf(void) {
         if (B.t > 20 && B.t < 90 && B.t % 4 == 0) { Proj *p = eproj(PR_BREATH, B.dir > 0 ? B.x + 80 : B.x, B.y + 18, B.dir * 3.2f, frnd2() * 0.6f, 40, 12, 12); (void)p; if (B.t % 12 == 0) sfx(SFX_WIND); }
         if (B.t > 110) { B.st = 0; B.t = 0; }
         break;
-    case 7: /* howl → icicle rain */
+    case 7: /* howl, then charge */
         if (B.t == 10) { sfx(SFX_ROAR); shake(30, 2); }
-        if (B.t > 20 && B.t < 100 && B.t % 10 == 0) { Proj *p = eproj(PR_ICICLE, ax + 16 + frnd() * 350, 5 * TS, 0, 0, 160, 6, 12); if (p) p->g = 0.18f; }
-        if (B.t > 120) { B.st = 0; B.t = 0; }
+        if (B.t % 6 == 0) spawn_part(B.x + 35 + frnd2() * 20, B.y + frnd2() * 6, frnd2(), -1, 0, 30, C(0xe8f8ff), PT_SNOW, 2, 0);
+        if (B.t > 50) { B.st = 1; B.t = 0; }
         break;
     }
 }

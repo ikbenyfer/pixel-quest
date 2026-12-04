@@ -156,6 +156,10 @@ typedef struct { int music, sfx, shake, fullscreen, scale, timer; } Settings;
 /* speedrun leaderboard (local, per computer / browser). Runs where Lumi helped don't count. */
 typedef struct { int magic; int lv[8][5][5]; int full[5]; } Times;
 static Times TM;
+#define PQ_VERSION "1.1"
+#ifndef PQ_BUILD
+#define PQ_BUILD 0
+#endif
 
 /* ---------- speakers ---------- */
 enum {

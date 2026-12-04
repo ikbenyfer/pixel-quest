@@ -319,7 +319,7 @@ static void draw_title(void) {
         draw_text_c(SW / 2, y, TITLE_ITEMS[i], c);
     }
     draw_text_sh(SW - 150, SH - 11, "F11 = volledig scherm", C(0x8a80a8));
-    draw_text_sh(6, SH - 11, "v1.0", C(0x8a80a8));
+    { char vs[48]; snprintf(vs, sizeof vs, "v%s  build %d", PQ_VERSION, PQ_BUILD); draw_text_sh(6, SH - 11, vs, C(0x8a80a8)); }
 }
 
 /* ---------- world map ---------- */

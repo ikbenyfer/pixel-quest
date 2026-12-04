@@ -397,7 +397,7 @@ static void player_update(void) {
 
     /* horizontal movement */
     int under = tile_at((int)(cx / TS), (int)((p->y + p->h + 1) / TS));
-    p->onIce = p->onground && (under == T_ICE || (L.slippery && (under == T_SOLID || under == T_BRICK)));
+    p->onIce = p->onground && under == T_ICE;
     float maxr = 2.1f, acc = p->onground ? (p->onIce ? 0.08f : 0.3f) : 0.26f, fric = p->onground ? (p->onIce ? 0.035f : 0.32f) : 0.2f;
     if (p->inWater) { maxr = mastery ? 2.5f : 1.1f; acc = 0.15f; fric = 0.08f; }
     if (p->dashT > 0) {

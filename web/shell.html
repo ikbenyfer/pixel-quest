@@ -2,6 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pixel Quest: The Eight Powers</title>
 <style>
@@ -23,10 +24,11 @@
 <div id="bar">
   <span>Pijltjes/WASD lopen · Spatie springen · X zwaard · C kracht · Shift dash · Q/E wissel · Esc pauze</span>
   <button id="fs">Volledig scherm</button>
+  <span>Versie 1.1 &middot; build __BUILD__</span>
 </div>
 <div id="start">
   <h1>PIXEL QUEST</h1>
-  <p>The Eight Powers</p>
+  <p>The Eight Powers &middot; versie 1.1 (build __BUILD__)</p>
   <div class="go" id="go">Klik om te spelen</div>
   <div id="status">Laden...</div>
 </div>
@@ -35,6 +37,7 @@
   var ready = false;
   var Module = {
     canvas: canvas,
+    locateFile: function (p) { return p + '?v=__BUILD__'; },
     print: function (t) { console.log(t); },
     printErr: function (t) { console.warn(t); },
     setStatus: function (t) { document.getElementById('status').textContent = t || (ready ? '' : 'Laden...'); },
