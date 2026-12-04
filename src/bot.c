@@ -339,8 +339,15 @@ static int bot_drive(void) {
             else { botPhase = BOT_IDLE; bvisitCap = 8; }
         }
     }
-    if (botPhase == BOT_EXEC && run && !(L.isBoss && L.bossStarted) && !P.dead && hitstop == 0) {
-        if (botS >= botN) {
+    /* play the plan frame by frame exactly the way bot_run() simulated it (hitstop frames included) */
+    if (botPhase == BOT_EXEC && run && !(L.isBoss && L.bossStarted) && !P.dead) {
+        for (;;) {
+            if (botS < botN) {
+                const BotSeg *s = &botSeg[botS];
+                int f = s->frames < 0 ? -s->frames : s->frames;
+                if (botF >= f || (s->frames < 0 && botF > 3 && bot_settled()) || ((s->mask & BEDGE) && bot_at_edge())) { botS++; botF = 0; continue; }
+                break;
+            }
             if (botStep > 0) {   /* check we are where the plan said; otherwise plan again */
                 float ex = bpathX[botStep - 1], ey = bpathY[botStep - 1];
                 if (fabsf(P.x - ex) > 8 || fabsf(P.y - ey) > 8) { botReplans++; botLastDev = fabsf(P.x - ex) + fabsf(P.y - ey); botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
@@ -348,12 +355,8 @@ static int bot_drive(void) {
             if (botStep >= bpathN) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
             botN = bot_macro(bpath[botStep++], botSeg); botS = 0; botF = 0;
         }
-        while (botS < botN - 1 && (botSeg[botS].mask & BEDGE) && bot_at_edge()) { botS++; botF = 0; }
-        BotSeg *s = &botSeg[botS];
-        for (int k = 0; k < K_N; k++) kdown[k] = (s->mask >> k) & 1;
+        for (int k = 0; k < K_N; k++) kdown[k] = (botSeg[botS].mask >> k) & 1;
         botF++;
-        int f = s->frames < 0 ? -s->frames : s->frames;
-        if (botF >= f || (s->frames < 0 && botF > 2 && bot_settled())) { botS++; botF = 0; }
     }
 done:
     memcpy(botKeys, kdown, sizeof kdown);
