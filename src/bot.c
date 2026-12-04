@@ -10,7 +10,7 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 16, BOT_MACROS = 46 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 48 };
 
 typedef struct {
     Level L; Ent ents[MAX_ENT]; int nents;
@@ -102,6 +102,9 @@ static int bot_macro(int id, BotSeg *o) {
     case 43: SEG(R, 4); SEG(0, 20); break;
     case 44: SEG(J, 1); SEG(J | R, 10); SEG(0, -90); break;
     case 45: SEG(J | R, 14); SEG(Lf, 6); SEG(0, -90); break;
+    /* hop back onto a spring and steer forward during the bounce */
+    case 46: SEG(J | Lf, 10); SEG(Lf, 6); SEG(R, 70); SEG(R, -90); break;
+    case 47: SEG(Lf, 12); SEG(R, 70); SEG(R, -90); break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
@@ -121,7 +124,7 @@ static int bot_frame(int mask) {
     if (PQ_hazard != hz || P.dead) return -1;
     return 0;
 }
-static int bot_settled(void) { return (P.onground && P.dashT == 0) || P.inWater; }
+static int bot_settled(void) { return (P.onground && P.dashT == 0 && fabsf(P.vx) < 0.35f) || P.inWater; }
 
 /* run a whole move in simulation; returns 1 goal, -1 hazard, 0 fine */
 static int bot_run(const BotSeg *sg, int n) {
@@ -136,7 +139,7 @@ static int bot_run(const BotSeg *sg, int n) {
     return 0;
 }
 
-static int botVisited[LW_MAX * LH / 4 + 8];
+static u8 botVisits[LW_MAX * LH];
 static int bot_cell(void) { int tx = (int)((P.x + P.w / 2) / TS), ty = (int)((P.y + P.h - 1) / TS); return ty * LW_MAX + tx; }
 
 /* pick the best next move from the current state; returns its id, -1 if stuck. */
@@ -160,10 +163,10 @@ static int bot_plan(int *goalOut) {
             else {
                 if (!bot_settled()) continue;
                 int c = bot_cell();
-                int seen = c >= 0 && c < LW_MAX * LH && (botVisited[c / 4] & (1 << (c % 4 * 8 % 32)));
-                score = P.x - x0 - id * 0.01f;
-                if (pass == 0 && score < 3) continue;
-                if (pass == 1) score = (seen ? -100 : 0) - (P.x - x0) * 0.01f + 50;   /* any new place */
+                int visits = (c >= 0 && c < LW_MAX * LH) ? botVisits[c] : 0;
+                float dx = P.x - x0;
+                if (pass == 0) { if (dx < 3) continue; score = dx - visits * 48.f - id * 0.01f; }
+                else score = 50 - visits * 30.f - fabsf(dx) * 0.01f;   /* somewhere new */
             }
             if (score > bestScore) { bestScore = score; best = id; bot_save(&bsBest); if (r > 0) break; }
         }
@@ -173,8 +176,8 @@ static int bot_plan(int *goalOut) {
     if (goalOut) *goalOut = bestScore >= 1e5f;
     return best;
 }
-static void bot_mark_visited(void) { int c = bot_cell(); if (c >= 0 && c < LW_MAX * LH) botVisited[c / 4] |= 1 << (c % 4 * 8 % 32); }
-static void bot_reset(void) { memset(botVisited, 0, sizeof botVisited); }
+static void bot_mark_visited(void) { int c = bot_cell(); if (c >= 0 && c < LW_MAX * LH && botVisits[c] < 250) botVisits[c]++; }
+static void bot_reset(void) { memset(botVisits, 0, sizeof botVisits); }
 
 /* ---------- live play: Lumi drives Kael ---------- */
 static BotSeg botSeg[BOT_MAXSEG];
