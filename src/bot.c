@@ -1,8 +1,7 @@
 /* Lumi's helper bot.
-   A planning bot that plays a level with the real player physics and controls.
-   It works in small "moves" (walk, jump, jump+dash, use a power, wait for a platform...).
-   Before each move it tries every move it is allowed to make on a saved copy of the
-   whole game, and picks the one that gets furthest without falling into a hazard.
+   A bot that plays a level with the real player physics and controls. It thinks in small
+   "moves" (walk, jump, jump+dash, use a power, wait for a platform...), tries them on saved
+   copies of the whole game, and searches for a route to the exit with backtracking.
    The same code is used for two things:
      - in the game: after 5 deaths in a level, Lumi can play the level for you;
      - in the autotest: every level is played with only the powers you own at that point. */
@@ -12,9 +11,10 @@ typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed,
 #define BSEL(p) BB(K_P1 + (p))
 enum { BOT_MAXSEG = 16, BOT_MACROS = 48 };
 
+/* everything the simulation can change (particles are cosmetic and handled separately) */
 typedef struct {
-    Level L; Ent ents[MAX_ENT]; int nents;
-    Player P; Proj projs[MAX_PROJ]; Part parts[MAX_PART]; Boss B; SaveData SD;
+    Level L; Ent *ents; int entsCap, nents;
+    Player P; Proj projs[MAX_PROJ]; Boss B; SaveData SD;
     int pcd[PW_N];
     int timeStopT, lightRevealT, hitstop, flashT, shakeT, state, gframe, hz;
     int clearRequested, levelCoins, levelShard, levelSecrets, levelFrames, dialogActive, npcTalkCD, bannerT, fadeT, toastT;
@@ -22,11 +22,12 @@ typedef struct {
     u32 rng;
     int kd[K_N], kp[K_N];
 } BotSnap;
-static BotSnap bsBase, bsBest;
 
 static void bot_save(BotSnap *s) {
-    s->L = L; memcpy(s->ents, ents, sizeof ents); s->nents = nents;
-    s->P = P; memcpy(s->projs, projs, sizeof projs); memcpy(s->parts, parts, sizeof parts); s->B = B; s->SD = SD;
+    s->L = L;
+    if (s->entsCap < nents || !s->ents) { free(s->ents); s->entsCap = imax(nents, 64); s->ents = (Ent *)malloc(sizeof(Ent) * s->entsCap); }
+    memcpy(s->ents, ents, sizeof(Ent) * nents); s->nents = nents;
+    s->P = P; memcpy(s->projs, projs, sizeof projs); s->B = B; s->SD = SD;
     memcpy(s->pcd, pcd, sizeof pcd);
     s->timeStopT = timeStopT; s->lightRevealT = lightRevealT; s->hitstop = hitstop; s->flashT = flashT; s->shakeT = shakeT;
     s->state = state; s->gframe = gframe; s->hz = PQ_hazard;
@@ -36,8 +37,11 @@ static void bot_save(BotSnap *s) {
     s->rng = rng_s; memcpy(s->kd, kdown, sizeof kdown); memcpy(s->kp, kprev, sizeof kprev);
 }
 static void bot_load(const BotSnap *s) {
-    L = s->L; memcpy(ents, s->ents, sizeof ents); nents = s->nents;
-    P = s->P; memcpy(projs, s->projs, sizeof projs); memcpy(parts, s->parts, sizeof parts); B = s->B; SD = s->SD;
+    L = s->L;
+    memcpy(ents, s->ents, sizeof(Ent) * s->nents);
+    if (nents > s->nents) memset(ents + s->nents, 0, sizeof(Ent) * (nents - s->nents));
+    nents = s->nents;
+    P = s->P; memcpy(projs, s->projs, sizeof projs); B = s->B; SD = s->SD;
     memcpy(pcd, s->pcd, sizeof pcd);
     timeStopT = s->timeStopT; lightRevealT = s->lightRevealT; hitstop = s->hitstop; flashT = s->flashT; shakeT = s->shakeT;
     state = s->state; gframe = s->gframe; PQ_hazard = s->hz;
@@ -111,6 +115,7 @@ static int bot_macro(int id, BotSeg *o) {
     return n;
 }
 
+
 static int bot_goal(void) { return state == ST_CLEAR || state == ST_POWER || (L.isBoss && L.bossStarted); }
 
 /* one simulated frame with the given buttons; 1 = goal reached, -1 = hit a hazard */
@@ -138,53 +143,122 @@ static int bot_run(const BotSeg *sg, int n) {
     }
     return 0;
 }
+static int bot_cell(void) { int tx = (int)((P.x + P.w / 2) / TS), ty = (int)((P.y + P.h - 1) / TS); return clampi(ty, 0, LH - 1) * LW_MAX + clampi(tx, 0, LW_MAX - 1); }
 
+/* ---------- search ----------
+   Depth-first search with the most promising move first (furthest to the right) and
+   backtracking: when a path runs into a dead end, Lumi goes back to the last choice and
+   tries the next move. A cell visited 3 times is not entered again, so there are no loops. */
+enum { BOT_MAXDEPTH = 700 };
+typedef struct {
+    BotSnap s;
+    signed char alt[BOT_MACROS];
+    short nalt, next, move, expanded;
+    float x, y;
+} BotNode;
+static BotNode *bnodes[BOT_MAXDEPTH];
+static int bdepth, bfound, bexpand, bmaxdepth, bvisitCap = 3;
+static float bhorizon;
 static u8 botVisits[LW_MAX * LH];
-static int bot_cell(void) { int tx = (int)((P.x + P.w / 2) / TS), ty = (int)((P.y + P.h - 1) / TS); return ty * LW_MAX + tx; }
+static int bpath[BOT_MAXDEPTH], bpathN;
+static float bpathX[BOT_MAXDEPTH], bpathY[BOT_MAXDEPTH];
 
-/* pick the best next move from the current state; returns its id, -1 if stuck. */
-static int bot_plan(int *goalOut) {
-    simMute++;
-    bot_save(&bsBase);
-    float x0 = P.x;
-    int best = -1; float bestScore = -1e9f;
+static BotNode *bot_node(int d) {
+    if (!bnodes[d]) bnodes[d] = (BotNode *)malloc(sizeof(BotNode));
+    return bnodes[d];
+}
+static void bot_search_begin(float horizonX, int maxDepth) {
+    memset(botVisits, 0, sizeof botVisits);
+    bfound = 0; bexpand = 0; bpathN = 0; bhorizon = horizonX; bmaxdepth = imin(maxDepth, BOT_MAXDEPTH);
+    BotNode *n = bot_node(0);
+    bot_save(&n->s); n->expanded = 0; n->move = -1; n->x = P.x; n->y = P.y;
+    botVisits[bot_cell()]++;
+    bdepth = 1;
+}
+static void bot_expand(BotNode *n) {
     BotSeg sg[BOT_MAXSEG];
-    for (int pass = 0; pass < 2 && best < 0; pass++) {
-        for (int id = 0; id < BOT_MACROS; id++) {
-            int backup = id >= 35 && id <= 39;
-            if (backup != pass) continue;
-            int n = bot_macro(id, sg);
-            if (!n) continue;
-            bot_load(&bsBase);
-            int r = bot_run(sg, n);
-            if (r < 0) continue;
-            float score;
-            if (r > 0) score = 1e6f - id;
-            else {
-                if (!bot_settled()) continue;
-                int c = bot_cell();
-                int visits = (c >= 0 && c < LW_MAX * LH) ? botVisits[c] : 0;
-                float dx = P.x - x0;
-                if (pass == 0) { if (dx < 3) continue; score = dx - visits * 48.f - id * 0.01f; }
-                else score = 50 - visits * 30.f - fabsf(dx) * 0.01f;   /* somewhere new */
-            }
-            if (score > bestScore) { bestScore = score; best = id; bot_save(&bsBest); if (r > 0) break; }
+    float sc[BOT_MACROS];
+    int c0 = -1;
+    bot_load(&n->s); c0 = bot_cell();
+    n->nalt = 0; n->next = 0; n->expanded = 1; bexpand++;
+    for (int id = 0; id < BOT_MACROS; id++) {
+        int k = bot_macro(id, sg);
+        if (!k) continue;
+        bot_load(&n->s);
+        int r = bot_run(sg, k);
+        if (r < 0) continue;
+        float s;
+        if (r > 0) s = 1e6f;
+        else {
+            if (!bot_settled()) continue;
+            int c = bot_cell();
+            float dx = P.x - n->x;
+            if (c == c0 && fabsf(dx) < 3 && fabsf(P.y - n->y) < 3 && id != 13 && id != 16 && id != 18 && id != 19 && id != 29 && id != 32) continue;   /* went nowhere */
+            if (botVisits[c] >= bvisitCap) continue;
+            s = dx - (P.y - n->y) * 0.15f - id * 0.001f;
+        }
+        sc[n->nalt] = s; n->alt[n->nalt++] = (signed char)id;
+    }
+    for (int i = 1; i < n->nalt; i++)   /* sort best first */
+        for (int j = i; j > 0 && sc[j] > sc[j - 1]; j--) { float t = sc[j]; sc[j] = sc[j - 1]; sc[j - 1] = t; signed char a = n->alt[j]; n->alt[j] = n->alt[j - 1]; n->alt[j - 1] = a; }
+}
+/* do some search work; returns 1 = path found, -1 = gave up, 0 = not done yet */
+static int bot_search_step(int frameBudget, int expandBudget) {
+    BotSeg sg[BOT_MAXSEG];
+    int startExp = bexpand;
+    while (bexpand - startExp < expandBudget) {
+        if (bdepth <= 0) return -1;
+        BotNode *n = bnodes[bdepth - 1];
+        if (!n->expanded) { bot_expand(n); continue; }
+        if (n->next >= n->nalt) { bdepth--; continue; }   /* dead end: back up */
+        int id = n->alt[n->next++];
+        bot_load(&n->s);
+        int k = bot_macro(id, sg);
+        int r = bot_run(sg, k);
+        if (r < 0) continue;
+        if (bdepth >= bmaxdepth) return -1;
+        BotNode *c = bot_node(bdepth);
+        if (!c) return -1;
+        bot_save(&c->s); c->expanded = 0; c->move = id; c->x = P.x; c->y = P.y;
+        int cell = bot_cell(); if (botVisits[cell] < 250) botVisits[cell]++;
+        bdepth++;
+        if (r > 0 || P.x >= bhorizon) {
+            bfound = 1; bpathN = 0;
+            for (int d = 1; d < bdepth; d++) { bpath[bpathN] = bnodes[d]->move; bpathX[bpathN] = bnodes[d]->x; bpathY[bpathN] = bnodes[d]->y; bpathN++; }
+            return 1;
         }
     }
-    bot_load(&bsBase);
-    simMute--;
-    if (goalOut) *goalOut = bestScore >= 1e5f;
-    return best;
+    return 0;
 }
-static void bot_mark_visited(void) { int c = bot_cell(); if (c >= 0 && c < LW_MAX * LH && botVisits[c] < 250) botVisits[c]++; }
-static void bot_reset(void) { memset(botVisits, 0, sizeof botVisits); }
+
+/* explain the moves from the current state (autotest output) */
+static void bot_diag(FILE *f) {
+    static BotSnap base;
+    simMute++;
+    bot_save(&base);
+    BotSeg sg[BOT_MAXSEG];
+    fprintf(f, "     at x=%.1f y=%.1f onground=%d inWater=%d powers=", P.x, P.y, P.onground, P.inWater);
+    for (int k = 0; k < 8; k++) fputc(SD.powers[k] ? '1' + k : '-', f);
+    fputc('\n', f);
+    for (int id = 0; id < BOT_MACROS; id++) {
+        int n = bot_macro(id, sg);
+        if (!n) continue;
+        bot_load(&base);
+        int r = bot_run(sg, n);
+        fprintf(f, "     move %2d: %-6s dx %+7.1f dy %+7.1f settled %d\n", id, r > 0 ? "GOAL" : r < 0 ? "HAZARD" : "ok", P.x - base.P.x, P.y - base.P.y, bot_settled());
+    }
+    bot_load(&base);
+    simMute--;
+}
 
 /* ---------- live play: Lumi drives Kael ---------- */
+enum { BOT_IDLE, BOT_THINK, BOT_EXEC };
 static BotSeg botSeg[BOT_MAXSEG];
-static int botN, botS, botF, botStuck, botBossT;
-
-static void bot_start(void) { botMode = 1; botUsed = 1; botN = botS = botF = 0; botStuck = 0; botBossT = 0; bot_reset(); toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
-static void bot_stop(void) { botMode = 0; botN = 0; memset(kdown, 0, sizeof kdown); }
+static int botPhase, botN, botS, botF, botStep, botFails, botBossT, botKeys[K_N];
+static BotSnap botLive;
+static Part botParts[MAX_PART];
+static void bot_start(void) { botMode = 1; botUsed = 1; botPhase = BOT_IDLE; botFails = 0; botBossT = 0; toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
+static void bot_stop(void) { botMode = 0; botPhase = BOT_IDLE; memset(kdown, 0, sizeof kdown); }
 
 /* Lumi fights a boss with the eight powers (same rules the real attacks follow) */
 static void bot_boss_assist(void) {
@@ -193,96 +267,92 @@ static void bot_boss_assist(void) {
     if (botBossT % 24) return;
     float bx = B.x + B.w / 2, by = B.y + B.h / 2;
     for (int k = 0; k < 10; k++) spawn_part(lumiX + (bx - lumiX) * k / 10.f, lumiY + (by - lumiY) * k / 10.f, frnd2(), frnd2(), 0, 18, C(0x9af0ff), PT_SPARK, 2, 1);
-    int f = botBossT / 24;
-    switch (f % 8) {
+    sfx(SFX_LIGHT);
+    switch ((botBossT / 24) % 8) {
     case 0: boss_hit(1, PR_SLASH, 1); break;
     case 1: boss_hit(2, -2, 1); break;
     case 2: boss_hit(1, PR_ICE, 0); break;
     case 3: boss_hit(2, PR_FIRE, 0); break;
     case 4: boss_hit(3, PR_LIGHT, 0); break;
-    case 5: P.shiftT = imax(P.shiftT, 2); boss_hit(1, PR_SLASH, 1); break;
-    case 6: { int keep = timeStopT; timeStopT = imax(timeStopT, 2); boss_hit(1, PR_SLASH, 1); timeStopT = keep; } break;
-    case 7: { int keep = P.shieldT; P.shieldT = imax(P.shieldT, 2); boss_hit(1, PR_SLASH, 1); P.shieldT = keep; } break;
+    case 5: { int k = P.shiftT; P.shiftT = imax(k, 2); boss_hit(1, PR_SLASH, 1); P.shiftT = k; } break;
+    case 6: { int k = timeStopT; timeStopT = imax(k, 2); boss_hit(1, PR_SLASH, 1); timeStopT = k; } break;
+    case 7: { int k = P.shieldT; P.shieldT = imax(k, 2); boss_hit(1, PR_SLASH, 1); P.shieldT = k; } break;
     }
     if (B.id == 7 && B.phase == 2 && !B.vuln) { P.nova = 100; boss_damage(14, PR_NOVA); P.nova = 0; }
 }
 
-/* called every frame instead of reading the keyboard */
-static void bot_drive_inner(void);
-static int botKeys[K_N];
-static void bot_drive(void) {
+/* returns 1 when the game should run this frame, 0 while Lumi is thinking */
+static int bot_drive(void) {
     if (dialogActive) { dialogActive = 0; dialog_after(dlgAfter); }
     memcpy(kprev, botKeys, sizeof kprev);
     memset(kdown, 0, sizeof kdown);
-    bot_drive_inner();
+    int run = 1;
+    if (P.dead || hitstop > 0) { }
+    else if (L.isBoss && L.bossStarted) bot_boss_assist();
+    else if (botPhase == BOT_IDLE) {
+        bot_save(&botLive); memcpy(botParts, parts, sizeof parts);
+        simMute++;
+        bot_search_begin(P.x + 30 * TS, 90);
+        simMute--;
+        bot_load(&botLive); memcpy(parts, botParts, sizeof parts);
+        botPhase = BOT_THINK; run = 0;
+    } else if (botPhase == BOT_THINK) {
+        bot_save(&botLive); memcpy(botParts, parts, sizeof parts);
+        simMute++;
+        int r = bot_search_step(0, 1);
+        simMute--;
+        bot_load(&botLive); memcpy(parts, botParts, sizeof parts);
+        run = 0;
+        if (r > 0) { botPhase = BOT_EXEC; botStep = 0; botS = botN = 0; botFails = 0; }
+        else if (r < 0) {
+            /* nothing found within reach: allow revisits and try again, then give up */
+            if (++botFails > 2) { bot_stop(); toast("Lumi: \"Hier kom ik niet verder... probeer jij het?\""); }
+            else { botPhase = BOT_IDLE; bvisitCap = 6; }
+        }
+    }
+    if (botPhase == BOT_EXEC && run && !(L.isBoss && L.bossStarted) && !P.dead && hitstop == 0) {
+        if (botS >= botN) {
+            if (botStep > 0) {   /* check we are where the plan said; otherwise plan again */
+                float ex = bpathX[botStep - 1], ey = bpathY[botStep - 1];
+                if (fabsf(P.x - ex) > 8 || fabsf(P.y - ey) > 8) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
+            }
+            if (botStep >= bpathN) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
+            botN = bot_macro(bpath[botStep++], botSeg); botS = 0; botF = 0;
+        }
+        BotSeg *s = &botSeg[botS];
+        for (int k = 0; k < K_N; k++) kdown[k] = (s->mask >> k) & 1;
+        botF++;
+        int f = s->frames < 0 ? -s->frames : s->frames;
+        if (botF >= f || (s->frames < 0 && botF > 2 && bot_settled())) { botS++; botF = 0; }
+    }
+done:
     memcpy(botKeys, kdown, sizeof kdown);
-}
-static void bot_drive_inner(void) {
-    if (P.dead || hitstop > 0) return;
-    if (L.isBoss && L.bossStarted) { bot_boss_assist(); return; }
-    if (botS >= botN) {
-        bot_mark_visited();
-        int goal = 0, id = bot_plan(&goal);
-        if (id < 0) {
-            if (++botStuck > 3) { bot_stop(); toast("Lumi: \"Hier kom ik niet verder... probeer jij het?\""); }
-            return;
-        }
-        botStuck = 0;
-        botN = bot_macro(id, botSeg); botS = 0; botF = 0;
-    }
-    BotSeg *s = &botSeg[botS];
-    for (int k = 0; k < K_N; k++) kdown[k] = (s->mask >> k) & 1;
-    botF++;
-    int f = s->frames < 0 ? -s->frames : s->frames;
-    if (botF >= f || (s->frames < 0 && botF > 2 && bot_settled())) { botS++; botF = 0; }
-}
-
-/* explain why no move works (autotest output) */
-static void bot_diag(FILE *f) {
-    simMute++;
-    bot_save(&bsBase);
-    BotSeg sg[BOT_MAXSEG];
-    fprintf(f, "     at x=%.1f y=%.1f onground=%d inWater=%d dash=%d powers=", P.x, P.y, P.onground, P.inWater, P.dashT);
-    for (int k = 0; k < 8; k++) fputc(SD.powers[k] ? '1' + k : '-', f);
-    fputc('\n', f);
-    for (int id = 0; id < BOT_MACROS; id++) {
-        int n = bot_macro(id, sg);
-        if (!n) continue;
-        bot_load(&bsBase);
-        int fr = 0, r = 0;
-        for (int s = 0; s < n && !r; s++) {
-            int fN = sg[s].frames < 0 ? -sg[s].frames : sg[s].frames;
-            for (int i = 0; i < fN; i++) { r = bot_frame(sg[s].mask); fr++; if (r || (sg[s].frames < 0 && i > 2 && bot_settled())) break; }
-        }
-        fprintf(f, "     move %2d: %s after %3d frames, dx %+6.1f dy %+6.1f settled %d\n", id, r > 0 ? "GOAL" : r < 0 ? "HAZARD" : "ok", fr, P.x - bsBase.P.x, P.y - bsBase.P.y, bot_settled());
-    }
-    bot_load(&bsBase);
-    simMute--;
+    return run;
 }
 
 /* ---------- offline playtest of one level (autotest) ---------- */
-static int bot_playtest(int *framesOut, float *stuckX, float *stuckY) {
-    bot_reset();
+static int bot_playtest(int *movesOut, int *expandsOut, float *stuckX, float *stuckY) {
     botMode = 1;
-    int frames = 0, steps = 0, stuck = 0, done = 0;
-    BotSeg sg[BOT_MAXSEG];
-    while (steps++ < 900 && frames < 60 * 60 * 20) {
-        if (bot_goal()) { done = 1; break; }
-        bot_mark_visited();
-        int goal = 0, id = bot_plan(&goal);
-        if (id < 0) { if (++stuck > 2) break; continue; }
-        stuck = 0;
-        int n = bot_macro(id, sg);
-        simMute++;
-        for (int s = 0; s < n; s++) {
-            int f = sg[s].frames < 0 ? -sg[s].frames : sg[s].frames, r = 0;
-            for (int i = 0; i < f; i++) { r = bot_frame(sg[s].mask); frames++; if (r || (sg[s].frames < 0 && i > 2 && bot_settled())) break; }
-            if (r) break;
-        }
-        simMute--;
+    simMute++;
+    bvisitCap = 3;
+    bot_search_begin(1e9f, BOT_MAXDEPTH);
+    int r = 0;
+    float bestX = P.x, bestY = P.y;
+    while (!r && bexpand < 2500) {
+        r = bot_search_step(0, 50);
+        for (int d = 0; d < bdepth; d++) if (bnodes[d]->x > bestX) { bestX = bnodes[d]->x; bestY = bnodes[d]->y; }
     }
+    if (r > 0) {
+        /* replay the found path from the start to be sure it really works */
+        bot_load(&bnodes[0]->s);
+        BotSeg sg[BOT_MAXSEG];
+        int ok = 1;
+        for (int i = 0; i < bpathN && ok; i++) { int n = bot_macro(bpath[i], sg); int q = bot_run(sg, n); if (q < 0) ok = 0; if (q > 0) break; }
+        if (!bot_goal()) ok = 0;
+        r = ok ? 1 : -1;
+    } else if (bdepth > 0) bot_load(&bnodes[0]->s);
+    simMute--;
     botMode = 0;
-    if (bot_goal()) done = 1;
-    *framesOut = frames; *stuckX = P.x; *stuckY = P.y;
-    return done;
+    *movesOut = bpathN; *expandsOut = bexpand; *stuckX = bestX; *stuckY = bestY;
+    return r > 0;
 }

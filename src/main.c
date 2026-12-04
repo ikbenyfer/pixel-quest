@@ -293,7 +293,7 @@ static void update(void) {
     case ST_PLAY:
         if (botMode) {
             if (PRESSED(K_PAUSE)) { bot_stop(); toast("Je speelt weer zelf. Succes!"); kdown[K_PAUSE] = 1; kprev[K_PAUSE] = 1; }
-            else bot_drive();
+            else if (!bot_drive()) break;
         }
         update_play();
         break;
@@ -433,7 +433,7 @@ static void draw(void) {
         }
         if (state == ST_SETTINGS) draw_settings();
         if (botMode && state == ST_PLAY) {
-            const char *m = "LUMI SPEELT  -  [Esc] zelf verder spelen";
+            const char *m = botPhase == BOT_THINK ? "Lumi denkt na...  -  [Esc] zelf verder spelen" : "LUMI SPEELT  -  [Esc] zelf verder spelen";
             int w = text_w(m) + 16;
             if ((gframe / 30) % 4) { panel(SW / 2 - w / 2, 24, w, 15, WITHA(C(0x0e2a3a), 220), C(0x9af0ff), C(0xffffff)); draw_text_c(SW / 2, 28, m, C(0xc8f8ff)); }
         }
@@ -547,14 +547,15 @@ static int run_autotest(void) {
                 for (int k = 0; k < 8; k++) SD.powers[k] = k < w || (k == w && l >= 1);
                 SD.maxhp = 4;
                 load_level(w, l, -1); flush_dialog();
-                int fr = 0; float sx = 0, sy = 0;
+                int fr = 0, ex = 0; float sx = 0, sy = 0;
                 Uint32 t0 = SDL_GetTicks();
-                int ok = bot_playtest(&fr, &sx, &sy);
+                int ok = bot_playtest(&fr, &ex, &sx, &sy);
                 if (!ok) fails++;
-                fprintf(f, "%d-%d %-22s %s %6d frames (%.0f s game time, %u ms cpu)", w + 1, l + 1, LEVEL_NAMES[w][l], ok ? "BEATEN" : "STUCK ", fr, fr / 60.f, SDL_GetTicks() - t0);
+                fprintf(f, "%d-%d %-22s %s %4d moves, %4d positions searched, %u ms cpu", w + 1, l + 1, LEVEL_NAMES[w][l], ok ? "BEATEN" : "STUCK ", fr, ex, SDL_GetTicks() - t0);
                 if (!ok) {
                     int px = (int)((sx + 5) / TS), py = (int)((sy + 19) / TS);
-                    fprintf(f, "  stuck at tile %d,%d of %d\n", px, py, L.w);
+                    fprintf(f, "  furthest point tile %d,%d of %d\n", px, py, L.w);
+                    P.x = sx; P.y = sy; P.vx = P.vy = 0;
                     if (dumps < 12) bot_diag(f);
                     if (dumps++ < 12) {
                         fputs("     legend: # solid, . air, K Kael, E exit/shrine, c brick d oneway e spike f break g burn h water i ice j lava k updraft l shadow-wall m shadow-plat n light-plat o void p false q crumble r spring s coldwater t door\n", f);
