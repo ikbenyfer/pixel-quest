@@ -422,15 +422,17 @@ static void draw(void) {
 
 /* ---------- input ---------- */
 static SDL_GameController *pads[4];
+static Uint8 keyLatch[SDL_NUM_SCANCODES]; /* taps shorter than one frame still count */
 static void poll_input(void) {
     memcpy(kprev, kdown, sizeof kdown);
     const Uint8 *k = SDL_GetKeyboardState(NULL);
-    #define KK(sc) (k[SDL_SCANCODE_##sc])
+    #define KK(sc) (k[SDL_SCANCODE_##sc] || keyLatch[SDL_SCANCODE_##sc])
     kdown[K_LEFT] = KK(LEFT) || KK(A); kdown[K_RIGHT] = KK(RIGHT) || KK(D); kdown[K_UP] = KK(UP) || KK(W); kdown[K_DOWN] = KK(DOWN) || KK(S);
     kdown[K_JUMP] = KK(SPACE) || KK(Z) || KK(K); kdown[K_ATTACK] = KK(X) || KK(J); kdown[K_POWER] = KK(C) || KK(L); kdown[K_DASH] = KK(LSHIFT) || KK(RSHIFT) || KK(I);
     kdown[K_PREV] = KK(Q); kdown[K_NEXT] = KK(E); kdown[K_NOVA] = KK(V) || KK(O); kdown[K_PAUSE] = KK(ESCAPE) || KK(P) || KK(RETURN);
     kdown[K_CONFIRM] = KK(RETURN) || KK(SPACE) || KK(Z) || KK(KP_ENTER); kdown[K_BACK] = KK(ESCAPE) || KK(BACKSPACE) || KK(X);
-    for (int i = 0; i < 8; i++) kdown[K_P1 + i] = k[SDL_SCANCODE_1 + i];
+    for (int i = 0; i < 8; i++) kdown[K_P1 + i] = k[SDL_SCANCODE_1 + i] || keyLatch[SDL_SCANCODE_1 + i];
+    memset(keyLatch, 0, sizeof keyLatch);
     for (int p = 0; p < 4; p++) {
         SDL_GameController *g = pads[p];
         if (!g) continue;
@@ -590,6 +592,7 @@ static void frame(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) running = 0;
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) keyLatch[e.key.keysym.scancode] = 1;
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
         if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i]) pads[i] = SDL_GameControllerOpen(i); }
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
