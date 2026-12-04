@@ -5,16 +5,6 @@
      pressure plates that open gates or make bridges appear while someone stands on them
    - the level is done when BOTH players stand at the exit */
 
-static const char *COOP_NAMES[8][4] = {
-    {"Twee Paden", "Samen door het Mos", "De Wortelpoort", "Het Oude Bondgenootschap"},
-    {"IJzige Handdruk", "Bevroren Bruggen", "Sneeuwblinde Samenwerking", "Kasteel van Twee Sleutels"},
-    {"Gloed voor Twee", "Lavaladders", "De Hete Hefboom", "Smidse der Vriendschap"},
-    {"Wolkenwacht", "Windbroeders", "Stormschakelaars", "Hemelpoort"},
-    {"Golfgenoten", "Diepe Drukplaten", "Koraalsluizen", "Paleis der Twee Stromen"},
-    {"Schaduwduo", "Spiegelstappen", "Fluisterpoorten", "Twee Lichten in het Donker"},
-    {"Tandwielteam", "Slingerspel", "Tijdsluizen", "Het Dubbele Uurwerk"},
-    {"Rand van Samen", "Leegtebruggen", "De Achtvoudige Poort", "Toren der Twee"},
-};
 
 typedef struct { int magic; u8 done[8][4]; int best[8][4]; } CoopSave;
 static CoopSave CS;

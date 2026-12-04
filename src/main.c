@@ -116,7 +116,7 @@ static void load_level(int w, int l, int cpI) {
     bannerT = 180; fadeT = 20;
     state = ST_PLAY;
     const Dialog *d = DLG_START[w][l];
-    if (d && !seenStart[w][l] && cpI < 0 && !SD.done[w][l]) { seenStart[w][l] = 1; dialog_start(d, AF_NONE); bannerT = 0; }
+    if (d && !coopMode && !seenStart[w][l] && cpI < 0 && !SD.done[w][l]) { seenStart[w][l] = 1; dialog_start(d, AF_NONE); bannerT = 0; }
 }
 static void on_player_respawn(void) {
     if (L.isBoss && L.bossStarted) {
@@ -550,7 +550,7 @@ static void poll_input(void) {
         kdown[K_LEFT] |= ax < -14000 || GB(DPAD_LEFT); kdown[K_RIGHT] |= ax > 14000 || GB(DPAD_RIGHT);
         kdown[K_UP] |= ay < -16000 || GB(DPAD_UP); kdown[K_DOWN] |= ay > 16000 || GB(DPAD_DOWN);
         kdown[K_JUMP] |= GB(A); kdown[K_CONFIRM] |= GB(A); kdown[K_ATTACK] |= GB(X); kdown[K_POWER] |= GB(B) && state == ST_PLAY; kdown[K_BACK] |= GB(B) && state != ST_PLAY;
-        kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START);
+        kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START); kdown[K_TELE] |= GB(BACK);
         #undef GB
         gpad[K_LEFT] |= ax < -14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
         gpad[K_RIGHT] |= ax > 14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);

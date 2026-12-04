@@ -134,10 +134,10 @@ static void draw_hud(void) {
         bannerT--;
         int a = bannerT > 150 ? (180 - bannerT) * 8 : bannerT < 30 ? bannerT * 8 : 255;
         a = clampi(a, 0, 255);
-        char t[96]; snprintf(t, sizeof t, "WERELD %d-%d", L.world + 1, L.idx + 1);
+        char t[96]; snprintf(t, sizeof t, coopMode ? "SAMEN %d-%d" : "WERELD %d-%d", L.world + 1, L.idx + 1);
         rectf(0, 64, SW, 44, WITHA(C(0x0a0614), a * 3 / 5));
         rectf(0, 64, SW, 1, WITHA(POWER_COL[L.world], a)); rectf(0, 107, SW, 1, WITHA(POWER_COL[L.world], a));
-        draw_text_big_c(SW / 2, 70, LEVEL_NAMES[L.world][L.idx], WITHA(C(0xfff4e0), a), WITHA(C(0x1a1028), a), 2);
+        draw_text_big_c(SW / 2, 70, coopMode && L.idx < 4 ? COOP_NAMES[L.world][L.idx] : LEVEL_NAMES[L.world][L.idx], WITHA(C(0xfff4e0), a), WITHA(C(0x1a1028), a), 2);
         draw_text_c(SW / 2, 92, t, WITHA(C(0xb8a8e0), a));
     }
     if (PQ_saveFlash > 0) { PQ_saveFlash--; if ((PQ_saveFlash / 6) % 2 || PQ_saveFlash > 40) { blit(&sShard, SW - 64, SH - 18, 0); draw_text_sh(SW - 50, SH - 14, "Opgeslagen", C(0xa8f0ff)); } }

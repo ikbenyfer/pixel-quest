@@ -22,6 +22,16 @@ static const WPal WP[8] = {
     {"The Void Citadel", "Light Ascension", C(0x000000), C(0x0c0418), C(0x2a0c40), C(0x120a24), C(0x241640), C(0x1a0e32), C(0x2e1c52), C(0x0a0616), C(0x1a1030),
      C(0x07050d), C(0x15102a), C(0x282048), C(0x443a72), C(0x40329a), C(0x8676ff), C(0xe4dcff), C(0x18122c), C(0x282048), C(0x3e346a), C(0xffffff), C(0xffd84a), C(0x30206a), C(0xb0a0ff), C(0x6a5aaa), C(0xffffff), C(0x020106)},
 };
+static const char *COOP_NAMES[8][4] = {
+    {"Twee Paden", "Samen door het Mos", "De Wortelpoort", "Het Oude Bondgenootschap"},
+    {"IJzige Handdruk", "Bevroren Bruggen", "Sneeuwblinde Samenwerking", "Kasteel van Twee Sleutels"},
+    {"Gloed voor Twee", "Lavaladders", "De Hete Hefboom", "Smidse der Vriendschap"},
+    {"Wolkenwacht", "Windbroeders", "Stormschakelaars", "Hemelpoort"},
+    {"Golfgenoten", "Diepe Drukplaten", "Koraalsluizen", "Paleis der Twee Stromen"},
+    {"Schaduwduo", "Spiegelstappen", "Fluisterpoorten", "Twee Lichten in het Donker"},
+    {"Tandwielteam", "Slingerspel", "Tijdsluizen", "Het Dubbele Uurwerk"},
+    {"Rand van Samen", "Leegtebruggen", "De Achtvoudige Poort", "Toren der Twee"},
+};
 static const char *LEVEL_NAMES[8][5] = {
     {"Het Ontwaken", "Mossige Paden", "Glimwormgrotten", "Ruïnes van Weleer", "Hart van het Woud"},
     {"Poort van Rijp", "De IJsmeren", "De Witte Storm", "Verlaten Kasteel", "Troonzaal van Vorst"},

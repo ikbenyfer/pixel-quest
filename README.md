@@ -5,7 +5,9 @@ Een 2D pixel-art platformer in C. Kael en zijn lichtgeest Lumi reizen door acht 
 ## Starten
 
 1. Download `PixelQuest.exe` (of `PixelQuest-Windows.zip`) bij **Releases** van deze repository.
-2. Dubbelklik `PixelQuest.exe`. Je hoeft niets te installeren, alles zit in de exe en het spel werkt volledig offline.
+2. Dubbelklik `PixelQuest.exe`. Je hoeft niets te installeren, alles zit in de exe en het verhaal werkt volledig offline (alleen "Samen spelen" heeft internet nodig).
+
+Of speel in de browser, ook op je telefoon of tablet: https://ikbenyfer.github.io/pixel-quest/
 
 Voortgang en instellingen worden automatisch opgeslagen in
 `%APPDATA%\PixelQuest\EightPowers\` (`save.dat` en `settings.dat`).
@@ -22,11 +24,26 @@ Voortgang en instellingen worden automatisch opgeslagen in
 | Vorige / volgende kracht | Q / E | LB / RT |
 | Kracht direct kiezen | 1 – 8 | – |
 | Aether Nova (alle 8 krachten, meter vol) | V / O | LT + RT |
+| Naar je maatje teleporteren (Samen spelen) | T | Select / Back |
 | Pauze / inventaris | Esc / P | Start |
 | Dialoog overslaan | Esc | Start |
 | Volledig scherm | F11 of Alt+Enter | – |
 
 Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (vorst-, vlam-, storm-, golf-, fase-, chrono- of lichtdash). Een vlamdash brandt in één keer door brandbare muren en steekt fakkels aan.
+
+Controllers (Xbox, PlayStation en andere) worden automatisch herkend, ook als je ze tijdens het spelen aansluit.
+Op een telefoon of tablet verschijnen in de browser een joystick en knoppen op het scherm (springen, zwaard, kracht, dash, wisselen, Nova, maatje, pauze). Draai je scherm liggend.
+
+## Samen spelen (online)
+
+Kies "Samen spelen" in het hoofdmenu. De een maakt een spel en krijgt een code van 4 letters, de ander kiest "Meedoen met een code" en typt die in.
+De website en de Windows-app kunnen met elkaar spelen, zolang ze hetzelfde buildnummer hebben (dat staat in het titelscherm).
+
+- 32 nieuwe levels (8 werelden × 4) met dezelfde krachten, los van je verhaalvoortgang
+- Drukplaten: als één speler erop staat, gaat er een poort open of verschijnt een brug voor de ander
+- Een level is klaar als jullie allebei bij de uitgang staan
+- De verbinding loopt via een gratis openbare server (HiveMQ). Iedereen die de code weet kan meedoen, dus deel hem alleen met je maatje.
+- Laat de browsertab op de voorgrond: een tab op de achtergrond pauzeert het spel.
 
 ## Inhoud
 
