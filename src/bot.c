@@ -9,7 +9,8 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 16, BOT_MACROS = 56 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 64 };
+#define BEDGE (1 << 30)   /* segment flag: stop as soon as we stand at the edge of a drop */
 
 /* everything the simulation can change (particles are cosmetic and handled separately) */
 typedef struct {
@@ -113,6 +114,19 @@ static int bot_macro(int id, BotSeg *o) {
         { int k = 3 + (id - 48) * 4; SEG(J | R, k); SEG(J, 26 - k); SEG(0, -100); } break;
     case 53: case 54: case 55:   /* short hop with a little steering */
         { int k = 3 + (id - 53) * 4; SEG(J | R, 6); SEG(R, k); SEG(0, -100); } break;
+    /* dash and stop (don't run on into the pit / spikes behind a breakable wall) */
+    case 56: if (!has_power(PW_DASH)) return 0; SEG(BSEL(PW_DASH) | R, 1); SEG(D | R, 1); SEG(0, 30); break;
+    case 57: if (!has_power(PW_DASH)) return 0; SEG(BSEL(PW_DASH) | R, 1); SEG(J | R, 8); SEG(D | R, 1); SEG(0, 30); break;
+    /* walk to the very edge, then jump (+dash) */
+    case 58: case 59: if (!has_power(PW_DASH)) return 0;
+        SEG(BSEL(PW_DASH) | R, 1); SEG(R | BEDGE, 80); SEG(J | R, id == 58 ? 8 : 16); SEG(D | R, 1); SEG(R, 14); SEG(R, -90); break;
+    case 60: SEG(R | BEDGE, 80); SEG(J | R, 24); SEG(R, -90); break;
+    case 61: if (!has_power(PW_WIND)) return 0; SEG(R | BEDGE, 80); SEG(J | R, 14); SEG(R, 2); SEG(J | R, 60); SEG(R, -120); break;
+    /* shadow form, then a chain of hops across the shadow platforms */
+    case 62: case 63: if (!has_power(PW_SHADOW)) return 0;
+        SEG(BSEL(PW_SHADOW), 1); SEG(PW, 1);
+        for (int k = 0; k < 5; k++) { SEG(J | R, id == 62 ? 10 : 22); SEG(R, id == 62 ? 20 : 12); }
+        SEG(0, -90); break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
@@ -136,10 +150,17 @@ static int bot_frame(int mask) {
 static int bot_settled(void) { return (P.onground && P.dashT == 0 && fabsf(P.vx) < 0.35f) || P.inWater; }
 
 /* run a whole move in simulation; returns 1 goal, -1 hazard, 0 fine */
+static int bot_at_edge(void) {
+    if (!P.onground) return 0;
+    int ty = (int)floorf((P.y + P.h + 1) / TS);
+    int tx = (int)floorf((P.dir > 0 ? P.x + P.w + 3 : P.x - 3) / TS);
+    return solid_for(tx, ty, 0) == 0 && solid_for(tx, ty + 1, 0) == 0;
+}
 static int bot_run(const BotSeg *sg, int n) {
     for (int s = 0; s < n; s++) {
         int f = sg[s].frames < 0 ? -sg[s].frames : sg[s].frames;
         for (int i = 0; i < f; i++) {
+            if ((sg[s].mask & BEDGE) && bot_at_edge()) break;
             int r = bot_frame(sg[s].mask);
             if (r) return r;
             if (sg[s].frames < 0 && i > 2 && bot_settled()) break;
@@ -323,6 +344,7 @@ static int bot_drive(void) {
             if (botStep >= bpathN) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
             botN = bot_macro(bpath[botStep++], botSeg); botS = 0; botF = 0;
         }
+        while (botS < botN - 1 && (botSeg[botS].mask & BEDGE) && bot_at_edge()) { botS++; botF = 0; }
         BotSeg *s = &botSeg[botS];
         for (int k = 0; k < K_N; k++) kdown[k] = (s->mask >> k) & 1;
         botF++;

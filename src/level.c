@@ -252,7 +252,7 @@ static void gate(int p) {
     switch (p) {
     case PW_DASH:
         if (rnc(&GR, 0.5f)) { seg_flat(4, 0); sign_at(gx - 2, gy, p); wall_cols(gx, 2, gy - 3, gy - 1, T_BREAK); gx += 2; seg_flat(3, 0); }
-        else { seg_flat(4, 0); sign_at(gx - 3, gy, p); int n = 7; for (int i = 0; i < n; i++) pit_col(gx + i); coin_row(gx + 1, n - 2, gy - 1); gx += n; seg_flat(3, 0); }
+        else { seg_flat(4, 0); sign_at(gx - 3, gy, p); int n = 6; for (int i = 0; i < n; i++) pit_col(gx + i); coin_row(gx + 1, n - 2, gy - 1); gx += n; seg_flat(3, 0); }
         break;
     case PW_ICE: {
         seg_flat(4, 0); sign_at(gx - 2, gy, p);
