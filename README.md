@@ -36,6 +36,7 @@ Combinaties: een dash met een andere kracht geselecteerd geeft een combo-dash (v
 - Verhaal met intro, dialogen, terugkerende personages (Fenn, Halvard, Ignis, Nerea, Mara), baas-scènes, finale en epiloog
 - Fenn's winkel op de wereldkaart: koop extra hartcontainers met je munten
 - Hulp van Lumi: ga je 5 keer dood in één level, dan biedt Lumi aan het level voor je te spelen. Druk op Esc om het zelf weer over te nemen.
+- Speedrun: zet de Speedrun-timer aan bij Instellingen (leveltijd in honderdsten, totale speeltijd en je record). In het hoofdmenu staat "Speedrun tijden": de top 3 per level en de top 5 voor het hele spel. Tijden worden lokaal bewaard; runs met hulp van Lumi tellen niet mee.
 - Eigen muziek per wereld en per baas, plus geluidseffecten, allemaal real-time gesynthetiseerd
 
 ## Zelf bouwen
