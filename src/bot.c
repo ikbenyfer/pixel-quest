@@ -9,14 +9,14 @@
 typedef struct { int mask, frames; } BotSeg;   /* frames < 0: hold until landed, at most -frames */
 #define BB(k) (1 << (k))
 #define BSEL(p) BB(K_P1 + (p))
-enum { BOT_MAXSEG = 16, BOT_MACROS = 48 };
+enum { BOT_MAXSEG = 16, BOT_MACROS = 56 };
 
 /* everything the simulation can change (particles are cosmetic and handled separately) */
 typedef struct {
     Level L; Ent *ents; int entsCap, nents;
     Player P; Proj projs[MAX_PROJ]; Boss B; SaveData SD;
     int pcd[PW_N];
-    int timeStopT, lightRevealT, hitstop, flashT, shakeT, state, gframe, hz;
+    int timeStopT, lightRevealT, hitstop, flashT, shakeT, state, gframe, hz, wrev;
     int clearRequested, levelCoins, levelShard, levelSecrets, levelFrames, dialogActive, npcTalkCD, bannerT, fadeT, toastT;
     float cpX, cpY, camfx, camfy, lumiX, lumiY; int camx, camy;
     u32 rng;
@@ -30,7 +30,7 @@ static void bot_save(BotSnap *s) {
     s->P = P; memcpy(s->projs, projs, sizeof projs); s->B = B; s->SD = SD;
     memcpy(s->pcd, pcd, sizeof pcd);
     s->timeStopT = timeStopT; s->lightRevealT = lightRevealT; s->hitstop = hitstop; s->flashT = flashT; s->shakeT = shakeT;
-    s->state = state; s->gframe = gframe; s->hz = PQ_hazard;
+    s->state = state; s->gframe = gframe; s->hz = PQ_hazard; s->wrev = PQ_worldRev;
     s->clearRequested = clearRequested; s->levelCoins = levelCoins; s->levelShard = levelShard; s->levelSecrets = levelSecrets; s->levelFrames = levelFrames;
     s->dialogActive = dialogActive; s->npcTalkCD = npcTalkCD; s->bannerT = bannerT; s->fadeT = fadeT; s->toastT = toastT;
     s->cpX = cpX; s->cpY = cpY; s->camfx = camfx; s->camfy = camfy; s->lumiX = lumiX; s->lumiY = lumiY; s->camx = camx; s->camy = camy;
@@ -44,7 +44,7 @@ static void bot_load(const BotSnap *s) {
     P = s->P; memcpy(projs, s->projs, sizeof projs); B = s->B; SD = s->SD;
     memcpy(pcd, s->pcd, sizeof pcd);
     timeStopT = s->timeStopT; lightRevealT = s->lightRevealT; hitstop = s->hitstop; flashT = s->flashT; shakeT = s->shakeT;
-    state = s->state; gframe = s->gframe; PQ_hazard = s->hz;
+    state = s->state; gframe = s->gframe; PQ_hazard = s->hz; PQ_worldRev = s->wrev;
     clearRequested = s->clearRequested; levelCoins = s->levelCoins; levelShard = s->levelShard; levelSecrets = s->levelSecrets; levelFrames = s->levelFrames;
     dialogActive = s->dialogActive; npcTalkCD = s->npcTalkCD; bannerT = s->bannerT; fadeT = s->fadeT; toastT = s->toastT;
     cpX = s->cpX; cpY = s->cpY; camfx = s->camfx; camfy = s->camfy; lumiX = s->lumiX; lumiY = s->lumiY; camx = s->camx; camy = s->camy;
@@ -109,6 +109,10 @@ static int bot_macro(int id, BotSeg *o) {
     /* hop back onto a spring and steer forward during the bounce */
     case 46: SEG(J | Lf, 10); SEG(Lf, 6); SEG(R, 70); SEG(R, -90); break;
     case 47: SEG(Lf, 12); SEG(R, 70); SEG(R, -90); break;
+    case 48: case 49: case 50: case 51: case 52:
+        { int k = 3 + (id - 48) * 4; SEG(J | R, k); SEG(J, 26 - k); SEG(0, -100); } break;
+    case 53: case 54: case 55:   /* short hop with a little steering */
+        { int k = 3 + (id - 53) * 4; SEG(J | R, 6); SEG(R, k); SEG(0, -100); } break;
     }
     if (n && n < BOT_MAXSEG) SEG(0, -120);   /* always finish on the ground */
     #undef SEG
@@ -143,7 +147,7 @@ static int bot_run(const BotSeg *sg, int n) {
     }
     return 0;
 }
-static int bot_cell(void) { int tx = (int)((P.x + P.w / 2) / TS), ty = (int)((P.y + P.h - 1) / TS); return clampi(ty, 0, LH - 1) * LW_MAX + clampi(tx, 0, LW_MAX - 1); }
+static int bot_cell(void) { int tx = (int)((P.x + P.w / 2) / TS), ty = (int)((P.y + P.h - 1) / TS); return (int)(((u32)(clampi(ty, 0, LH - 1) * LW_MAX + clampi(tx, 0, LW_MAX - 1)) * 7u + (u32)PQ_worldRev * 40503u) % (u32)(LW_MAX * LH)); }
 
 /* ---------- search ----------
    Depth-first search with the most promising move first (furthest to the right) and
@@ -334,14 +338,22 @@ done:
 static int bot_playtest(int *movesOut, int *expandsOut, float *stuckX, float *stuckY) {
     botMode = 1;
     simMute++;
-    bvisitCap = 3;
-    bot_search_begin(1e9f, BOT_MAXDEPTH);
-    int r = 0;
+    static BotSnap start;
+    bot_save(&start);
+    int r = 0, total = 0;
     float bestX = P.x, bestY = P.y;
-    while (!r && bexpand < 2500) {
-        r = bot_search_step(0, 50);
-        for (int d = 0; d < bdepth; d++) if (bnodes[d]->x > bestX) { bestX = bnodes[d]->x; bestY = bnodes[d]->y; }
+    for (int tier = 0; tier < 2 && r <= 0; tier++) {
+        bot_load(&start);
+        bvisitCap = tier == 0 ? 3 : 8;
+        bot_search_begin(1e9f, BOT_MAXDEPTH);
+        r = 0;
+        while (!r && bexpand < 1500) {
+            r = bot_search_step(0, 50);
+            for (int d = 0; d < bdepth; d++) if (bnodes[d]->x > bestX) { bestX = bnodes[d]->x; bestY = bnodes[d]->y; }
+        }
+        total += bexpand;
     }
+    bexpand = total;
     if (r > 0) {
         /* replay the found path from the start to be sure it really works */
         bot_load(&bnodes[0]->s);

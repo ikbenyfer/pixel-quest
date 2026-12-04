@@ -122,8 +122,10 @@ static void freeze_water_at(int tx, int ty, int spread) {
         }
     }
 }
+static int PQ_worldRev;
 static void break_tile(int tx, int ty) {
     int t = tile_at(tx, ty);
+    PQ_worldRev++;
     u32 c = t == T_VOID ? C(0x8a4ad8) : t == T_BURN ? C(0x7a4a22) : C(0x8a7a60);
     set_tile(tx, ty, T_EMPTY);
     for (int k = 0; k < 6; k++) spawn_part(tx * TS + 8, ty * TS + 8, frnd2() * 2.5f, -frnd() * 3, 0.2f, 40, c, PT_SQ, 2, 0);
@@ -141,6 +143,7 @@ static void reveal_false(int tx, int ty) {
     if (found) { sfx(SFX_SECRET); toast("Geheim gebied gevonden!"); levelSecrets++; }
 }
 static void open_doors(int x0, int x1) {
+    PQ_worldRev++;
     for (int x = x0; x <= x1; x++) for (int y = 0; y < LH; y++) if (tile_at(x, y) == T_DOOR) { set_tile(x, y, T_EMPTY); burst(x * TS + 8, y * TS + 8, 4, C(0x9a92a0), 2, PT_SQ, 0); }
     sfx(SFX_DOOR); shake(10, 2);
 }
