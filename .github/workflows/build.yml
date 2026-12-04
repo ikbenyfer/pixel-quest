@@ -1,0 +1,55 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  linux-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Compile (Linux)
+        run: gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable $(sdl2-config --cflags) src/main.c -o pixelquest $(sdl2-config --libs) -lm
+      - name: Autotest
+        run: |
+          set +e
+          ./pixelquest --autotest; rc=$?
+          cat autotest.txt
+          mkdir -p shots && ./pixelquest --shots shots
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            autotest.txt
+            shots/
+  windows-exe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - name: SDL2 for MinGW
+        run: |
+          curl -L -o sdl.tgz https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz
+          tar xzf sdl.tgz
+      - name: Compile PixelQuest.exe
+        run: |
+          S=SDL2-2.30.9/x86_64-w64-mingw32
+          x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -I$S/include -I$S/include/SDL2 src/main.c -o PixelQuest.exe -L$S/lib \
+            -static -lmingw32 -lSDL2main -lSDL2 -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -mwindows
+          x86_64-w64-mingw32-strip PixelQuest.exe
+          mkdir -p dist && cp PixelQuest.exe README.md dist/ 2>/dev/null || cp PixelQuest.exe dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelQuest-Windows
+          path: dist/
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && zip -r ../PixelQuest-Windows.zip . && cd ..
+          gh release create "build-${{ github.run_number }}" PixelQuest-Windows.zip PixelQuest.exe --repo "${{ github.repository }}" --title "Pixel Quest build ${{ github.run_number }}" --notes "Automatische Windows-build van Pixel Quest: The Eight Powers."
