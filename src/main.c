@@ -466,9 +466,9 @@ static int run_autotest(void) {
             memset(kdown, 0, sizeof kdown);
             if (!ok || crash) fails++;
             if (!ok) {
-                int mx = 0; for (int x = 0; x < L.w; x++) for (int y = 0; y < LH; y++) if (vseen[y * L.w + x] == 1) mx = imax(mx, x);
+                int mx = 0; for (int x = 0; x < L.w; x++) for (int y = 0; y < LH; y++) if (vseen[y * LW_MAX + x] == 1) mx = imax(mx, x);
                 fprintf(f, "   furthest reached x=%d (spawn %d,%d)\n", mx, L.spawnX / TS, L.spawnY / TS);
-                if (fails <= 4) for (int y = 0; y < LH; y++) { fputs("   ", f); for (int x = imax(0, mx - 12); x < imin(L.w, mx + 30); x++) { int tt = tile_at(x, y); fputc(vseen[y * L.w + x] == 1 ? '*' : tt == T_EMPTY ? '.' : tt == T_SOLID ? '#' : 'a' + tt, f); } fputc('\n', f); }
+                if (fails <= 4) for (int y = 0; y < LH; y++) { fputs("   ", f); for (int x = imax(0, mx - 12); x < imin(L.w, mx + 30); x++) { int tt = tile_at(x, y); fputc(vseen[y * LW_MAX + x] == 1 ? '*' : tt == T_EMPTY ? '.' : tt == T_SOLID ? '#' : 'a' + tt, f); } fputc('\n', f); }
             }
             fprintf(f, "%d-%d %-22s %s | enemies %d, checkpoints %d, secrets-shard %d, npc %d, signs %d %s\n", w + 1, l + 1, LEVEL_NAMES[w][l], ok ? "OK  " : "FAIL", counts[E_ENEMY], counts[E_CHECKPOINT], L.hasShard, counts[E_NPC], counts[E_SIGN], msg);
         }

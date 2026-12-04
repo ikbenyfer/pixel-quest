@@ -7,10 +7,10 @@ static inline int tile_at(int tx, int ty) {
     if (tx < 0 || tx >= L.w) return T_SOLID;
     if (ty < 0) return L.t[tx] == T_SOLID || L.t[tx] == T_BRICK ? T_SOLID : T_EMPTY;
     if (ty >= LH) return T_EMPTY;
-    return L.t[ty * L.w + tx];
+    return L.t[ty * LW_MAX + tx];
 }
-static inline void set_tile(int tx, int ty, int v) { if (tx >= 0 && tx < L.w && ty >= 0 && ty < LH) { L.t[ty * L.w + tx] = (u8)v; L.tmr[ty * L.w + tx] = 0; } }
-static inline int deco_at(int tx, int ty) { return (tx < 0 || tx >= L.w || ty < 0 || ty >= LH) ? 0 : L.deco[ty * L.w + tx]; }
+static inline void set_tile(int tx, int ty, int v) { if (tx >= 0 && tx < L.w && ty >= 0 && ty < LH) { L.t[ty * LW_MAX + tx] = (u8)v; L.tmr[ty * LW_MAX + tx] = 0; } }
+static inline int deco_at(int tx, int ty) { return (tx < 0 || tx >= L.w || ty < 0 || ty >= LH) ? 0 : L.deco[ty * LW_MAX + tx]; }
 
 static Ent *ent_new(int type, float x, float y, float w, float h) {
     for (int i = 0; i < MAX_ENT; i++)
@@ -48,7 +48,7 @@ static void deco_ground(int x, int row) {
     if (row <= 0 || tile_at(x, row - 1) != T_EMPTY) return;
     float r = rnf(&GR);
     int d = r < 0.3f ? D_TUFT : r < 0.42f ? D_FLOWER : r < 0.5f ? D_ROCK : r < 0.6f ? D_BUSH : r < 0.63f ? D_FEATURE : r < 0.65f ? D_LAMP : 0;
-    if (d) L.deco[(row - 1) * L.w + x] = (u8)(d | (rnc(&GR, .5f) ? 0x80 : 0));
+    if (d) L.deco[(row - 1) * LW_MAX + x] = (u8)(d | (rnc(&GR, .5f) ? 0x80 : 0));
 }
 static int world_sp(int k) { return gW * 3 + k; }
 static int walker_sp(void) { static const int wk[8][2] = {{0, 2}, {3, 3}, {6, 6}, {9, 9}, {12, 12}, {16, 15}, {18, 18}, {23, 21}}; return wk[gW][rni(&GR, 0, 1)]; }
@@ -128,7 +128,7 @@ static void seg_spring(void) {
 static void seg_spikes(void) {
     int n = rni(&GR, 8, 11), x0 = gx;
     seg_flat(n, 0);
-    for (int x = x0 + 2; x < x0 + n - 2; x += rni(&GR, 3, 5)) { int w = rni(&GR, 1, 2); for (int i = 0; i < w && x + i < x0 + n - 1; i++) { set_tile(x + i, gy - 1, T_SPIKE); L.deco[(gy - 1) * L.w + x + i] = 0; } }
+    for (int x = x0 + 2; x < x0 + n - 2; x += rni(&GR, 3, 5)) { int w = rni(&GR, 1, 2); for (int i = 0; i < w && x + i < x0 + n - 1; i++) { set_tile(x + i, gy - 1, T_SPIKE); L.deco[(gy - 1) * LW_MAX + x + i] = 0; } }
 }
 static void seg_enemies(void) { seg_flat(rni(&GR, 8, 11), rni(&GR, 1, 3)); if (rnc(&GR, 0.4f)) enemy_at(flyer_sp(), gx - 4, gy - 1); }
 static void seg_turret(void) {
@@ -154,7 +154,7 @@ static void seg_cave(int n) {
     int save = gCeil; gCeil = imax(1, gy - 5);
     for (int i = 0; i < n; i++, gx++) {
         col(gx, gy); deco_ground(gx, gy);
-        if (rnc(&GR, 0.3f)) L.deco[gCeil * L.w + gx] = (u8)(D_HANG | (rnc(&GR, .5f) ? 0x80 : 0));
+        if (rnc(&GR, 0.3f)) L.deco[gCeil * LW_MAX + gx] = (u8)(D_HANG | (rnc(&GR, .5f) ? 0x80 : 0));
         if (gW == 1 && rnc(&GR, 0.12f) && i > 1) { Ent *e = ent_new(E_ICICLE, gx * TS + 3, gCeil * TS, 10, 16); if (e) e->oy = e->y; }
     }
     enemy_at(walker_sp(), gx - n / 2, gy);
@@ -196,13 +196,13 @@ static void seg_secret_room(void) {
     for (int i = 0; i < n; i++, gx++) {
         col(gx, gy);
         if (i >= 1 && i <= 6) { set_tile(gx, gy + 1, T_EMPTY); set_tile(gx, gy + 2, T_EMPTY); }
-        L.aux[gy * L.w + gx] = 0;
+        L.aux[gy * LW_MAX + gx] = 0;
     }
     set_tile(x0 + 1, gy, T_FALSE); set_tile(x0 + 2, gy, T_FALSE);
     set_tile(x0 + 1, gy + 2, T_SPRING);
     for (int i = 3; i <= 6; i++) coin(x0 + i, gy + 2);
     place_reward(x0 + 5, gy + 1);
-    L.deco[(gy + 2) * L.w + x0 + 6] = D_LAMP;
+    L.deco[(gy + 2) * LW_MAX + x0 + 6] = D_LAMP;
     seg_flat(2, 0);
 }
 static void seg_secret_sky(void) {
@@ -229,7 +229,7 @@ static void seg_secret_wall(void) {
     set_tile(x0 + 6, gy - 1, T_FALSE); set_tile(x0 + 6, gy - 2, T_FALSE);
     coin_row(x0 + 1, 3, gy - 1);
     place_reward(x0 + 2, gy - 2);
-    L.deco[(gy - 1) * L.w + x0 + 4] = D_LAMP;
+    L.deco[(gy - 1) * LW_MAX + x0 + 4] = D_LAMP;
     seg_flat(4, 0);
 }
 static void seg_secret(void) {
@@ -399,14 +399,14 @@ static void gen_boss_arena(void);
 
 static void post_process(void) {
     /* flood levels */
-    if (L.flood > 0) for (int y = L.flood; y < LH; y++) for (int x = 0; x < L.w; x++) if (L.t[y * L.w + x] == T_EMPTY || L.t[y * L.w + x] == T_UPDRAFT) L.t[y * L.w + x] = T_WATER;
+    if (L.flood > 0) for (int y = L.flood; y < LH; y++) for (int x = 0; x < L.w; x++) if (L.t[y * LW_MAX + x] == T_EMPTY || L.t[y * LW_MAX + x] == T_UPDRAFT) L.t[y * LW_MAX + x] = T_WATER;
     /* bricks for ruins / castles: replace solid interior of tall columns in some levels */
     int bricky = (gW == 0 && gIdx == 3) || (gW == 1 && gIdx >= 3) || (gW == 2 && gIdx == 3) || (gW == 3 && gIdx == 2) || (gW == 4 && gIdx >= 1) || (gW == 5 && gIdx >= 2) || gW == 7;
     if (bricky)
         for (int x = 0; x < L.w; x++) {
             int sx = x / 12;
             if (hash2(sx, gIdx, gW) < 0.5f) continue;
-            for (int y = 0; y < LH; y++) if (L.t[y * L.w + x] == T_SOLID && y > 0 && L.t[(y - 1) * L.w + x] != T_EMPTY && L.t[(y - 1) * L.w + x] != T_WATER) L.t[y * L.w + x] = T_BRICK;
+            for (int y = 0; y < LH; y++) if (L.t[y * LW_MAX + x] == T_SOLID && y > 0 && L.t[(y - 1) * LW_MAX + x] != T_EMPTY && L.t[(y - 1) * LW_MAX + x] != T_WATER) L.t[y * LW_MAX + x] = T_BRICK;
         }
 }
 
@@ -523,12 +523,12 @@ static int validate_level(char *msg, int msglen) {
     for (int i = 0; i < nents; i++) {
         Ent *e = &ents[i];
         if (!e->alive) continue;
-        if (e->type == E_MPLAT) { int ty = (int)(e->y / TS); for (int x = (int)(e->ox / TS); x <= (int)((e->ox + e->p1 + 48) / TS); x++) if (x >= 0 && x < L.w && ty > 0) seen[(ty - 1) * L.w + x] = 2; }
+        if (e->type == E_MPLAT) { int ty = (int)(e->y / TS); for (int x = (int)(e->ox / TS); x <= (int)((e->ox + e->p1 + 48) / TS); x++) if (x >= 0 && x < L.w && ty > 0) seen[(ty - 1) * LW_MAX + x] = 2; }
     }
     int sx = (int)(L.spawnX / TS), sy = (int)((L.spawnY + 19) / TS);
     while (sy < LH - 1 && !stand_ok(sx, sy)) sy++;
     int qh = 0, qt = 0;
-    qx[qt] = sx; qy[qt++] = sy; seen[sy * L.w + sx] = 1;
+    qx[qt] = sx; qy[qt++] = sy; seen[sy * LW_MAX + sx] = 1;
     while (qh < qt) {
         int x = qx[qh], y = qy[qh++];
         int up = 6, reach = 8;
@@ -540,7 +540,7 @@ static int validate_level(char *msg, int msglen) {
             for (int dy = -up; dy <= 12; dy++) {
                 int nx = x + dx, ny = y + dy;
                 if (nx < 0 || nx >= L.w || ny < 1 || ny >= LH) continue;
-                u8 *s = &seen[ny * L.w + nx];
+                u8 *s = &seen[ny * LW_MAX + nx];
                 if (*s == 1) continue;
                 if (*s == 2 || stand_ok(nx, ny)) { *s = 1; qx[qt] = nx; qy[qt++] = ny; }
             }
@@ -550,10 +550,10 @@ static int validate_level(char *msg, int msglen) {
         if (!e->alive || (e->type != E_EXIT && e->type != E_SHRINE)) continue;
         int ex = (int)((e->x + e->w / 2) / TS), ey = (int)((e->y + e->h - 1) / TS);
         int ok = 0;
-        for (int dx = -2; dx <= 2 && !ok; dx++) for (int dy = -2; dy <= 1 && !ok; dy++) { int nx = ex + dx, ny = ey + dy; if (nx >= 0 && nx < L.w && ny >= 0 && ny < LH && seen[ny * L.w + nx] == 1) ok = 1; }
+        for (int dx = -2; dx <= 2 && !ok; dx++) for (int dy = -2; dy <= 1 && !ok; dy++) { int nx = ex + dx, ny = ey + dy; if (nx >= 0 && nx < L.w && ny >= 0 && ny < LH && seen[ny * LW_MAX + nx] == 1) ok = 1; }
         if (!ok) { snprintf(msg, msglen, "%s at tile %d,%d unreachable", e->type == E_EXIT ? "exit" : "shrine", ex, ey); return 0; }
     }
-    if (L.isBoss) { int ax = L.arenaX + 4; if (!seen[14 * L.w + ax]) { snprintf(msg, msglen, "arena unreachable"); return 0; } }
+    if (L.isBoss) { int ax = L.arenaX + 4; if (!seen[14 * LW_MAX + ax]) { snprintf(msg, msglen, "arena unreachable"); return 0; } }
     snprintf(msg, msglen, "ok (%d tiles wide, %d coins, %d reachable cells)", L.w, L.coinsTotal, qt);
     return 1;
 }

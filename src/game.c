@@ -55,7 +55,7 @@ static int solid_for(int tx, int ty, int who) {
     switch (t) {
     case T_SOLID: case T_BRICK: case T_BREAK: case T_BURN: case T_ICE: case T_VOID: case T_DOOR: case T_SPRING: return 1;
     case T_FALSE: return who ? 1 : 0;
-    case T_CRUMBLE: return (tx >= 0 && tx < L.w && ty >= 0 && ty < LH && L.aux[ty * L.w + tx] == 2) ? 0 : 2;
+    case T_CRUMBLE: return (tx >= 0 && tx < L.w && ty >= 0 && ty < LH && L.aux[ty * LW_MAX + tx] == 2) ? 0 : 2;
     case T_SHWALL: return (who == 0 && shadow_pass()) ? 0 : 1;
     case T_SHPLAT: return (who == 0 && P.shiftT > 0) ? 2 : 0;
     case T_LIGHTPLAT: return lightRevealT > 0 ? 2 : 0;
@@ -130,14 +130,14 @@ static void break_tile(int tx, int ty) {
 }
 static void ignite_tile(int tx, int ty) {
     if (tile_at(tx, ty) != T_BURN) return;
-    int i = ty * L.w + tx;
+    int i = ty * LW_MAX + tx;
     if (L.aux[i] == 0) { L.aux[i] = 1; L.tmr[i] = 40; sfx(SFX_BURN); }
 }
 static void reveal_false(int tx, int ty) {
     int found = 0;
     for (int y = imax(0, ty - 3); y <= imin(LH - 1, ty + 3); y++)
         for (int x = imax(0, tx - 3); x <= imin(L.w - 1, tx + 3); x++)
-            if (L.t[y * L.w + x] == T_FALSE && !L.aux[y * L.w + x]) { L.aux[y * L.w + x] = 1; found = 1; }
+            if (L.t[y * LW_MAX + x] == T_FALSE && !L.aux[y * LW_MAX + x]) { L.aux[y * LW_MAX + x] = 1; found = 1; }
     if (found) { sfx(SFX_SECRET); toast("Geheim gebied gevonden!"); levelSecrets++; }
 }
 static void open_doors(int x0, int x1) {
@@ -300,7 +300,7 @@ static void use_power(int p) {
     case PW_ICE:
         if (DOWN(K_DOWN) && !P.onground && !P.iceplatUsed) {
             int tx = (int)(cx / TS), ty = (int)((P.y + P.h + 2) / TS);
-            for (int dx = -1; dx <= 1; dx++) if (tile_at(tx + dx, ty) == T_EMPTY || is_water(tile_at(tx + dx, ty))) { set_tile(tx + dx, ty, T_ICE); L.aux[ty * L.w + tx + dx] = 3; L.tmr[ty * L.w + tx + dx] = 300; }
+            for (int dx = -1; dx <= 1; dx++) if (tile_at(tx + dx, ty) == T_EMPTY || is_water(tile_at(tx + dx, ty))) { set_tile(tx + dx, ty, T_ICE); L.aux[ty * LW_MAX + tx + dx] = 3; L.tmr[ty * LW_MAX + tx + dx] = 300; }
             P.iceplatUsed = 1; P.vy = 0; sfx(SFX_FREEZE); burst(cx, P.y + P.h + 4, 12, C(0xe8f8ff), 2, PT_SQ, 0);
         } else {
             pr = proj_add(PR_ICE, cx + P.dir * 6, cy, P.dir * 5.f, 0, 0);
@@ -495,11 +495,11 @@ static void player_update(void) {
         int fy = (int)floorf((p->y + p->h + 1) / TS);
         for (int fx = (int)floorf(p->x / TS); fx <= (int)floorf((p->x + p->w - 1) / TS); fx++) {
             int t = tile_at(fx, fy);
-            if (t == T_SPRING) { p->vy = -8.6f; p->onground = 0; L.tmr[fy * L.w + fx] = 12; sfx(SFX_SPRING); p->airjumps = 1; p->windUsed = 0; p->dashUsed = 0; break; }
-            if (t == T_CRUMBLE && L.aux[fy * L.w + fx] == 0) { L.aux[fy * L.w + fx] = 1; L.tmr[fy * L.w + fx] = 28; }
+            if (t == T_SPRING) { p->vy = -8.6f; p->onground = 0; L.tmr[fy * LW_MAX + fx] = 12; sfx(SFX_SPRING); p->airjumps = 1; p->windUsed = 0; p->dashUsed = 0; break; }
+            if (t == T_CRUMBLE && L.aux[fy * LW_MAX + fx] == 0) { L.aux[fy * LW_MAX + fx] = 1; L.tmr[fy * LW_MAX + fx] = 28; }
         }
         int ok = p->platIdx < 0;
-        for (int fx = (int)floorf(p->x / TS); fx <= (int)floorf((p->x + p->w - 1) / TS) && ok; fx++) { int t = tile_at(fx, fy); if (!(t == T_SOLID || t == T_BRICK) || (L.aux[fy * L.w + fx] == 3)) ok = 0; }
+        for (int fx = (int)floorf(p->x / TS); fx <= (int)floorf((p->x + p->w - 1) / TS) && ok; fx++) { int t = tile_at(fx, fy); if (!(t == T_SOLID || t == T_BRICK) || (L.aux[fy * LW_MAX + fx] == 3)) ok = 0; }
         if (ok && !box_tile(p->x - 8, p->y, p->w + 16, p->h + 2, T_SPIKE)) { p->safeX = p->x; p->safeY = p->y; }
     }
     /* hazards */
@@ -682,7 +682,7 @@ static void update_tiles(void) {
     int x0 = imax(0, camx / TS - 6), x1 = imin(L.w - 1, (camx + SW) / TS + 6);
     for (int y = 0; y < LH; y++)
         for (int x = x0; x <= x1; x++) {
-            int i = y * L.w + x;
+            int i = y * LW_MAX + x;
             u8 t = L.t[i];
             if (t == T_CRUMBLE) {
                 if (L.aux[i] == 1) { if (--L.tmr[i] <= 0) { L.aux[i] = 2; L.tmr[i] = 260; for (int k = 0; k < 5; k++) spawn_part(x * TS + frnd() * 16, y * TS + 4, frnd2(), 0, 0.2f, 40, WP[L.world].b1, PT_SQ, 2, 0); sfx(SFX_BREAK); } }
@@ -867,7 +867,7 @@ static void draw_layer(const Sprite *s, float fx, int yoff) {
 }
 static int solidish(int t) { return t == T_SOLID || t == T_BRICK || t == T_FALSE || t == T_BREAK || t == T_DOOR || t == T_VOID || t == T_BURN; }
 static void draw_tile(int x, int y, int sx, int sy) {
-    int i = y * L.w + x, t = L.t[i], w = L.world;
+    int i = y * LW_MAX + x, t = L.t[i], w = L.world;
     switch (t) {
     case T_SOLID: case T_FALSE: {
         int e = 0;
@@ -911,16 +911,16 @@ static void draw_tiles(void) {
     for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
             int sx = x * TS - camx, sy = y * TS - camy;
-            u8 d = L.deco[y * L.w + x];
+            u8 d = L.deco[y * LW_MAX + x];
             if (d) { int k = d & 0x7F, v = (d & 0x80) ? 1 : 0; if (k < D_COUNT && k != D_TUFT && k != D_FLOWER) blit(&tDeco[L.world][k][v], sx, sy, 0); if (k == D_LAMP) add_light(x * TS + 8, y * TS + 8, 44, 0.9f); }
-            if (L.t[y * L.w + x]) draw_tile(x, y, sx, sy);
+            if (L.t[y * LW_MAX + x]) draw_tile(x, y, sx, sy);
         }
 }
 static void draw_front_deco(void) {
     int x0 = imax(0, camx / TS), x1 = imin(L.w - 1, (camx + SW) / TS), y0 = imax(0, camy / TS), y1 = imin(LH - 1, (camy + SH) / TS);
     for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
-            u8 d = L.deco[y * L.w + x];
+            u8 d = L.deco[y * LW_MAX + x];
             int k = d & 0x7F;
             if (k == D_TUFT || k == D_FLOWER) {
                 int sway = (int)(sinf(gframe * 0.03f + x) * 1.2f);
@@ -934,7 +934,7 @@ static void draw_liquids(void) {
     const WPal *wp = &WP[L.world];
     for (int y = y0; y <= y1; y++)
         for (int x = x0; x <= x1; x++) {
-            int t = L.t[y * L.w + x];
+            int t = L.t[y * LW_MAX + x];
             int sx = x * TS - camx, sy = y * TS - camy;
             if (t == T_WATER || t == T_COLDWATER) {
                 u32 c = t == T_COLDWATER ? C(0x6ab8e8) : wp->water;
