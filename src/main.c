@@ -31,6 +31,8 @@ static int seenStart[8][5], bossIntroSeen[8];
 static int powerT, clearT, fadeT, confirmKind, confirmSel;
 static int keepDeaths, botAskAt = 5, botAskSel;
 static char timesPath[512];
+static int blob_write(const char *path, const void *d, int n);
+static int blob_read(const char *path, void *d, int n);
 static int lastRank = -1, lastPB, timesPage;
 static void fmt_time(char *o, int n, int frames) {
     int cs = (frames % 60) * 100 / 60, s = frames / 60;
