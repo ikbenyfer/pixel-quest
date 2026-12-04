@@ -389,14 +389,14 @@ static void draw_map(void) {
 static int pauseSel, invOpen;
 static const char *PAUSE_ITEMS[6] = {"Hervatten", "Krachten", "Instellingen", "Level opnieuw", "Naar wereldkaart", "Hoofdmenu"};
 static const char *POWER_DESC[8] = {
-    "[SHIFT] Supersnelle dash. Breekt gebarsten muren. Combineert met je gekozen kracht!",
-    "[C] IJsscherf: bevriest water en vijanden. [OMLAAG]+[C] in de lucht: ijsplatform.",
-    "[C] Vuurbal: verbrandt barricades, steekt fakkels aan. Extra sterk tegen bevroren vijanden.",
-    "Dubbele sprong, zweven (springen vasthouden), windstromen. [C] windstoot omhoog.",
-    "Snel zwemmen, oneindige adem. [C] in water: stroomstoot. Op land: waterschild.",
-    "[C] Word schaduw: door schaduwmuren, op schaduwplatforms, onzichtbaar voor vijanden.",
-    "[C] Bevriest platforms, pletters en zagen; vertraagt vijanden en hun aanvallen.",
-    "[C] Lichtstraal: breekt leegtebarrières, onthult gouden platforms. Alle 8 krachten: [V] AETHER NOVA."};
+    "[SHIFT] Dash. Breekt gebarsten muren, combineert met krachten.",
+    "[C] IJsscherf: bevriest water en vijanden. Omlaag+[C]: ijsplatform.",
+    "[C] Vuurbal: verbrandt barricades en steekt fakkels aan.",
+    "Dubbele sprong, zweven (spring vasthouden). [C] windstoot.",
+    "Snel zwemmen, oneindige adem. [C] stroomstoot / waterschild.",
+    "[C] Schaduwvorm: door schaduwmuren, over schaduwplatforms.",
+    "[C] Stopt platforms, pletters, zagen en vijanden even.",
+    "[C] Lichtstraal: breekt leegte, toont lichtplatforms. [V] Nova."};
 static void draw_inventory(void) {
     int x = 16, y = 10, w = SW - 32, h = SH - 20;
     panel(x, y, w, h, WITHA(C(0x120c22), 245), C(0x8a7ab8), C(0xc8b8f0));

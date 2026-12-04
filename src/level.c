@@ -514,8 +514,9 @@ static int stand_ok(int x, int y) {
     int u = tile_at(x, y + 1);
     return u == T_SOLID || u == T_BRICK || u == T_ONEWAY || u == T_ICE || u == T_CRUMBLE || u == T_SPRING || u == T_LIGHTPLAT || u == T_SHPLAT || u == T_BREAK || u == T_BURN || u == T_VOID || u == T_COLDWATER || u == T_WATER || u == T_DOOR;
 }
+static u8 vseen[LW_MAX * LH];
 static int validate_level(char *msg, int msglen) {
-    static u8 seen[LW_MAX * LH];
+    u8 *seen = vseen;
     static int qx[LW_MAX * LH], qy[LW_MAX * LH];
     memset(seen, 0, sizeof seen);
     /* moving platform paths and frozen pools count as ground */
