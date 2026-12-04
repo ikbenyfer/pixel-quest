@@ -2,6 +2,9 @@
    Single translation unit build:  gcc main.c -lSDL2 -lm */
 #include "common.h"
 #include <time.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 static int PQ_saveFlash;
 static void on_player_respawn(void);
 static void boss_melee(float x, float y, float w, float h, int id);
@@ -28,26 +31,45 @@ static int seenStart[8][5], bossIntroSeen[8];
 static int powerT, clearT, fadeT, confirmKind, confirmSel;
 
 /* ---------- save / settings ---------- */
+/* Desktop: files in the user's app-data folder. Web: the browser's localStorage. */
+#ifdef __EMSCRIPTEN__
+EM_JS(void, js_save, (const char *key, const void *data, int n), {
+    var s = ''; for (var i = 0; i < n; i++) s += ('0' + HEAPU8[data + i].toString(16)).slice(-2);
+    try { localStorage.setItem(UTF8ToString(key), s); } catch (e) {}
+});
+EM_JS(int, js_load, (const char *key, void *data, int n), {
+    var s = null; try { s = localStorage.getItem(UTF8ToString(key)); } catch (e) {}
+    if (!s || s.length != n * 2) return 0;
+    for (var i = 0; i < n; i++) HEAPU8[data + i] = parseInt(s.substr(i * 2, 2), 16);
+    return 1;
+});
+EM_JS(void, js_remove, (const char *key), { try { localStorage.removeItem(UTF8ToString(key)); } catch (e) {} });
+static int blob_write(const char *path, const void *d, int n) { js_save(path, d, n); return 1; }
+static int blob_read(const char *path, void *d, int n) { return js_load(path, d, n); }
+static void blob_remove(const char *path) { js_remove(path); }
+#else
+static int blob_write(const char *path, const void *d, int n) { FILE *f = fopen(path, "wb"); if (!f) return 0; int ok = fwrite(d, n, 1, f) == 1; fclose(f); return ok; }
+static int blob_read(const char *path, void *d, int n) { FILE *f = fopen(path, "rb"); if (!f) return 0; int ok = fread(d, n, 1, f) == 1; fclose(f); return ok; }
+static void blob_remove(const char *path) { remove(path); }
+#endif
 static void save_write(void) {
     if (testMode) return;
     SD.magic = 0x50514538; SD.version = 1;
-    FILE *f = fopen(savePath, "wb");
-    if (!f) return;
-    fwrite(&SD, sizeof SD, 1, f); fclose(f);
-    PQ_saveFlash = 90;
+    if (blob_write(savePath, &SD, sizeof SD)) PQ_saveFlash = 90;
 }
 static int save_read(SaveData *d) {
-    FILE *f = fopen(savePath, "rb");
-    if (!f) return 0;
-    SaveData t; int ok = fread(&t, sizeof t, 1, f) == 1; fclose(f);
-    if (!ok || t.magic != 0x50514538 || t.version != 1) return 0;
+    SaveData t;
+    if (!blob_read(savePath, &t, sizeof t) || t.magic != 0x50514538 || t.version != 1) return 0;
     *d = t; return 1;
 }
-static void settings_write(void) { if (testMode) return; FILE *f = fopen(setPath, "wb"); if (f) { fwrite(&ST, sizeof ST, 1, f); fclose(f); } }
+static void settings_write(void) { if (!testMode) blob_write(setPath, &ST, sizeof ST); }
 static void settings_read(void) {
     ST.music = 6; ST.sfx = 8; ST.shake = 1; ST.fullscreen = 0; ST.scale = 3; ST.timer = 0;
-    FILE *f = fopen(setPath, "rb");
-    if (f) { Settings t; if (fread(&t, sizeof t, 1, f) == 1 && t.scale >= 1 && t.scale <= 8 && t.music >= 0 && t.music <= 10) ST = t; fclose(f); }
+    Settings t;
+    if (blob_read(setPath, &t, sizeof t) && t.scale >= 1 && t.scale <= 8 && t.music >= 0 && t.music <= 10) ST = t;
+#ifdef __EMSCRIPTEN__
+    ST.fullscreen = 0; ST.scale = 3;
+#endif
 }
 static void new_game(void) {
     memset(&SD, 0, sizeof SD);
@@ -200,7 +222,11 @@ static void update(void) {
             case 1: if (has) { state = ST_CONFIRM; confirmKind = 0; confirmSel = 1; } else start_new_game(); break;
             case 2: state = ST_SETTINGS; settingsReturn = ST_TITLE; setSel = 0; break;
             case 3: state = ST_CREDITS; creditsY = SH; creditsEnding = 0; music_play(TR_CREDITS); break;
+#ifndef __EMSCRIPTEN__
             case 4: running = 0; break;
+#else
+            case 4: toast("Sluit het tabblad om te stoppen. Je voortgang is opgeslagen."); break;
+#endif
             }
         }
         break; }
@@ -211,7 +237,7 @@ static void update(void) {
             sfx(SFX_SELECT);
             if (confirmSel == 0) {
                 if (confirmKind == 0) start_new_game();
-                else { remove(savePath); memset(&SD, 0, sizeof SD); state = ST_SETTINGS; toast("Savebestand gewist."); toastT = 0; }
+                else { blob_remove(savePath); memset(&SD, 0, sizeof SD); state = ST_SETTINGS; toast("Savebestand gewist."); toastT = 0; }
             } else state = confirmKind == 0 ? ST_TITLE : ST_SETTINGS;
         }
         break;
@@ -421,6 +447,11 @@ static void poll_input(void) {
 }
 static void apply_video(void) {
     if (!win) return;
+#ifdef __EMSCRIPTEN__
+    /* the page scales the canvas itself; fullscreen goes through the browser */
+    if (ST.fullscreen) { ST.fullscreen = 0; EM_ASM({ var c = document.getElementById('canvas'); if (c && c.requestFullscreen) c.requestFullscreen(); }); }
+    return;
+#endif
     SDL_SetWindowFullscreen(win, ST.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     if (!ST.fullscreen) { SDL_SetWindowSize(win, SW * ST.scale, SH * ST.scale); SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED); }
 }
@@ -553,6 +584,33 @@ static void run_shots(void) {
     draw(); shot("12_final_phase3");
 }
 
+static Uint64 loopFreq, loopLast;
+static double loopAcc;
+static void frame(void) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT) running = 0;
+        if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
+        if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i]) pads[i] = SDL_GameControllerOpen(i); }
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
+    }
+    const double step = 1.0 / 60.0;
+    Uint64 now = SDL_GetPerformanceCounter();
+    loopAcc += (double)(now - loopLast) / loopFreq; loopLast = now;
+    if (loopAcc > 0.25) loopAcc = 0.25;
+    int steps = 0;
+    while (loopAcc >= step && steps < 5) { poll_input(); update(); loopAcc -= step; steps++; }
+#ifndef __EMSCRIPTEN__
+    if (!steps) { SDL_Delay(1); return; }
+#endif
+    draw();
+    SDL_UpdateTexture(tex, NULL, fb, SW * 4);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    SDL_RenderCopy(ren, tex, NULL, NULL);
+    SDL_RenderPresent(ren);
+}
+
 int main(int argc, char **argv) {
     int autotest = 0, shots = 0;
     for (int i = 1; i < argc; i++) {
@@ -573,10 +631,15 @@ int main(int argc, char **argv) {
         return r;
     }
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+#ifdef __EMSCRIPTEN__
+    snprintf(savePath, sizeof savePath, "pixelquest_save");
+    snprintf(setPath, sizeof setPath, "pixelquest_settings");
+#else
     char *pref = SDL_GetPrefPath("PixelQuest", "EightPowers");
     snprintf(savePath, sizeof savePath, "%ssave.dat", pref ? pref : "");
     snprintf(setPath, sizeof setPath, "%ssettings.dat", pref ? pref : "");
     if (pref) SDL_free(pref);
+#endif
     settings_read();
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     win = SDL_CreateWindow("Pixel Quest: The Eight Powers", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SW * ST.scale, SH * ST.scale, SDL_WINDOW_RESIZABLE | (ST.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
@@ -599,29 +662,12 @@ int main(int argc, char **argv) {
     menuSel = SD.magic ? 0 : 1;
     state = ST_TITLE;
     music_play(TR_TITLE);
-    Uint64 freq = SDL_GetPerformanceFrequency(), last = SDL_GetPerformanceCounter();
-    double acc = 0, step = 1.0 / 60.0;
-    while (running) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT) running = 0;
-            if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
-            if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i]) pads[i] = SDL_GameControllerOpen(i); }
-            if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
-        }
-        Uint64 now = SDL_GetPerformanceCounter();
-        acc += (double)(now - last) / freq; last = now;
-        if (acc > 0.25) acc = 0.25;
-        int steps = 0;
-        while (acc >= step && steps < 5) { poll_input(); update(); acc -= step; steps++; }
-        if (!steps) { SDL_Delay(1); continue; }
-        draw();
-        SDL_UpdateTexture(tex, NULL, fb, SW * 4);
-        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
-        SDL_RenderClear(ren);
-        SDL_RenderCopy(ren, tex, NULL, NULL);
-        SDL_RenderPresent(ren);
-    }
+    loopFreq = SDL_GetPerformanceFrequency(); loopLast = SDL_GetPerformanceCounter();
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(frame, 0, 1);
+#else
+    while (running) frame();
+#endif
     if (state == ST_PLAY || state == ST_PAUSE) save_write();
     settings_write();
     SDL_Quit();

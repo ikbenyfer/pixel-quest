@@ -54,3 +54,33 @@ jobs:
         run: |
           cd dist && zip -r ../PixelQuest-Windows.zip . && cd ..
           gh release create "build-${{ github.run_number }}" PixelQuest-Windows.zip PixelQuest.exe --repo "${{ github.repository }}" --title "Pixel Quest build ${{ github.run_number }}" --notes "Automatische Windows-build van Pixel Quest: The Eight Powers."
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+      - name: Compile WebAssembly version
+        run: |
+          mkdir -p site
+          emcc -std=gnu11 -O2 -Wno-unused-function -Wno-unused-variable src/main.c -o site/index.html \
+            -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
+            '-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$UTF8ToString' --shell-file web/shell.html
+          ls -la site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy-web:
+    if: github.ref == 'refs/heads/main'
+    needs: web
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

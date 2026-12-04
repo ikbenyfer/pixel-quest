@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Quest: The Eight Powers</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07050d; color: #e8d8ff; font-family: system-ui, sans-serif; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; outline: none;
+           width: min(100vw, calc((100vh - 34px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 34px; display: flex; gap: 16px; align-items: center; justify-content: center; font-size: 13px; color: #9a90b8; }
+  #bar button { background: #221a3a; color: #e8d8ff; border: 1px solid #6a5a9a; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(#1a1030, #07050d); cursor: pointer; }
+  #start h1 { margin: 0; font-size: 34px; letter-spacing: 2px; color: #ffe27a; text-shadow: 0 3px 0 #8a2a2a; }
+  #start p { margin: 0; color: #c8c0e0; }
+  #start .go { margin-top: 10px; padding: 10px 26px; border: 2px solid #ffe27a; border-radius: 6px; color: #ffe27a; font-weight: 600; }
+  #status { color: #9a90b8; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas></div>
+<div id="bar">
+  <span>Pijltjes/WASD lopen · Spatie springen · X zwaard · C kracht · Shift dash · Q/E wissel · Esc pauze</span>
+  <button id="fs">Volledig scherm</button>
+</div>
+<div id="start">
+  <h1>PIXEL QUEST</h1>
+  <p>The Eight Powers</p>
+  <div class="go" id="go">Klik om te spelen</div>
+  <div id="status">Laden...</div>
+</div>
+<script>
+  var canvas = document.getElementById('canvas');
+  var ready = false;
+  var Module = {
+    canvas: canvas,
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    setStatus: function (t) { document.getElementById('status').textContent = t || (ready ? '' : 'Laden...'); },
+    onRuntimeInitialized: function () { ready = true; document.getElementById('status').textContent = 'Klaar!'; }
+  };
+  function resumeAudio() {
+    try { var ctx = Module.SDL2 && Module.SDL2.audioContext; if (ctx && ctx.state !== 'running') ctx.resume(); } catch (e) {}
+  }
+  document.getElementById('start').addEventListener('click', function () {
+    this.style.display = 'none'; canvas.focus(); resumeAudio();
+  });
+  ['keydown', 'mousedown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, resumeAudio); });
+  window.addEventListener('keydown', function (e) {
+    if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) >= 0) e.preventDefault();
+  });
+  document.getElementById('fs').addEventListener('click', function () { if (canvas.requestFullscreen) canvas.requestFullscreen(); canvas.focus(); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
