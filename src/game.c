@@ -26,8 +26,8 @@ static int swingId;
 static int clearRequested;
 
 /* ---------- helpers ---------- */
-static void shake(int t, float m) { if (!ST.shake) return; if (t > shakeT) shakeT = t; if (m > shakeM) shakeM = m; }
-static void toast(const char *s) { snprintf(toastMsg, sizeof toastMsg, "%s", s); toastT = 150; }
+static void shake(int t, float m) { if (!ST.shake || simMute) return; if (t > shakeT) shakeT = t; if (m > shakeM) shakeM = m; }
+static void toast(const char *s) { if (simMute) return; snprintf(toastMsg, sizeof toastMsg, "%s", s); toastT = 150; }
 static void add_light(float x, float y, float r, float i) {
     if (nlights >= MAX_LIGHT) return;
     float sx = x - camx, sy = y - camy;
@@ -254,13 +254,13 @@ static void player_reset(float x, float y) {
 }
 static void player_die(void) {
     if (P.dead) return;
-    P.dead = 1; P.deadT = 0; P.hp = 0;
+    P.dead = 1; P.deadT = 0; P.hp = 0; levelDeaths++;
     sfx(SFX_DIE); shake(20, 3);
     burst(P.x + 5, P.y + 10, 24, C(0xffffff), 3, PT_SPARK, 1);
     SD.deaths++;
 }
 static void hurt_player(int dmg, float fromx) {
-    if (P.dead || P.inv > 0 || state != ST_PLAY) return;
+    if (P.dead || P.inv > 0 || state != ST_PLAY || botMode) return;
     if (P.shieldT > 0) { P.shieldT = 0; P.inv = 40; sfx(SFX_SPLASH); burst(P.x + 5, P.y + 10, 16, C(0x8ae0ff), 2.5f, PT_BUBBLE, 0); return; }
     P.hp -= dmg; P.inv = 90; P.hurtT = 18;
     P.vx = (P.x + 5 < fromx ? -1 : 1) * 2.5f; P.vy = -3.2f; P.dashT = 0;
@@ -271,7 +271,9 @@ static void respawn_safe(void) {
     P.x = P.safeX; P.y = P.safeY; P.vx = P.vy = 0; P.dashT = 0;
     burst(P.x + 5, P.y + 10, 12, C(0xb8f0ff), 2, PT_SPARK, 1);
 }
+static int PQ_hazard; /* counts pits/lava/spike hits, used by the playtest bot */
 static void fall_hazard(void) {
+    PQ_hazard++;
     hurt_player(1, P.x + 5);
     if (!P.dead) respawn_safe();
 }
@@ -503,7 +505,7 @@ static void player_update(void) {
         if (ok && !box_tile(p->x - 8, p->y, p->w + 16, p->h + 2, T_SPIKE)) { p->safeX = p->x; p->safeY = p->y; }
     }
     /* hazards */
-    if (box_tile(p->x + 2, p->y + 8, p->w - 4, p->h - 8, T_SPIKE)) { hurt_player(1, p->x + 5 - p->dir * 8); if (!P.dead) p->vy = -4.5f; }
+    if (box_tile(p->x + 2, p->y + 8, p->w - 4, p->h - 8, T_SPIKE)) { PQ_hazard++; hurt_player(1, p->x + 5 - p->dir * 8); if (!P.dead) p->vy = -4.5f; }
     if (box_tile(p->x + 1, p->y + 4, p->w - 2, p->h - 4, T_LAVA)) { burst(cx, p->y + p->h, 12, C(0xff8a2a), 2, PT_EMBER, 1); fall_hazard(); }
     if (p->y > LH * TS + 24) fall_hazard();
     if (p->x < 0) p->x = 0;

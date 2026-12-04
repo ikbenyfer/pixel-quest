@@ -29,6 +29,7 @@ static char savePath[512], setPath[512];
 static int running = 1, testMode = 0;
 static int seenStart[8][5], bossIntroSeen[8];
 static int powerT, clearT, fadeT, confirmKind, confirmSel;
+static int keepDeaths, botAskAt = 5, botAskSel;
 
 /* ---------- save / settings ---------- */
 /* Desktop: files in the user's app-data folder. Web: the browser's localStorage. */
@@ -53,7 +54,7 @@ static int blob_read(const char *path, void *d, int n) { FILE *f = fopen(path, "
 static void blob_remove(const char *path) { remove(path); }
 #endif
 static void save_write(void) {
-    if (testMode) return;
+    if (testMode || simMute) return;
     SD.magic = 0x50514538; SD.version = 1;
     if (blob_write(savePath, &SD, sizeof SD)) PQ_saveFlash = 90;
 }
@@ -83,6 +84,7 @@ static void load_level(int w, int l, int cpI) {
     memset(projs, 0, sizeof projs);
     for (int i = 0; i < MAX_PART; i++) parts[i].life = 0;
     levelCoins = 0; levelShard = 0; levelFrames = 0; levelSecrets = 0; clearRequested = 0;
+    if (!keepDeaths) { levelDeaths = 0; botAskAt = 5; botMode = 0; botUsed = 0; }
     timeStopT = lightRevealT = 0; hitstop = 0; flashT = 0; toastT = 0;
     memset(&B, 0, sizeof B);
     dialogActive = 0;
@@ -101,10 +103,11 @@ static void on_player_respawn(void) {
         int cp = -1;
         for (int i = 0; i < nents; i++) if (ents[i].alive && ents[i].type == E_CHECKPOINT && ents[i].flag) cp = i;
         int keepNova = P.nova;
-        load_level(L.world, 4, cp);
+        keepDeaths = 1; load_level(L.world, 4, cp); keepDeaths = 0;
         P.nova = keepNova; bannerT = 0;
     } else player_reset(cpX, cpY);
     P.inv = 60;
+    if (!botMode && !testMode && levelDeaths >= botAskAt) { state = ST_BOTASK; botAskSel = 0; botAskAt = levelDeaths + 5; sfx(SFX_SELECT); }
 }
 static void level_clear(void) { state = ST_CLEAR; clearT = 0; sfx(SFX_CLEAR); music_play(TR_SILENT); }
 static void finalize_clear(void) {
@@ -203,6 +206,8 @@ static void update_play(void) {
     camera_update(0);
     if (PRESSED(K_PAUSE) && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; sfx(SFX_SELECT); }
 }
+#include "bot.c"
+
 static void menu_nav(int *sel, int n) {
     if (PRESSED(K_UP)) { *sel = (*sel + n - 1) % n; sfx(SFX_MOVE); }
     if (PRESSED(K_DOWN)) { *sel = (*sel + 1) % n; sfx(SFX_MOVE); }
@@ -285,7 +290,18 @@ static void update(void) {
             if (PRESSED(K_BACK) && !PRESSED(K_CONFIRM)) { mapFocus = 0; sfx(SFX_MOVE); }
         }
         break;
-    case ST_PLAY: update_play(); break;
+    case ST_PLAY:
+        if (botMode) {
+            if (PRESSED(K_PAUSE)) { bot_stop(); toast("Je speelt weer zelf. Succes!"); kdown[K_PAUSE] = 1; kprev[K_PAUSE] = 1; }
+            else bot_drive();
+        }
+        update_play();
+        break;
+    case ST_BOTASK:
+        if (PRESSED(K_LEFT) || PRESSED(K_RIGHT) || PRESSED(K_UP) || PRESSED(K_DOWN)) { botAskSel ^= 1; sfx(SFX_MOVE); }
+        if (PRESSED(K_CONFIRM)) { sfx(SFX_SELECT); state = ST_PLAY; if (botAskSel == 0) bot_start(); else toast("Lumi: \"Jij kunt dit! Ik geloof in je.\""); }
+        else if (PRESSED(K_BACK) || PRESSED(K_PAUSE)) { state = ST_PLAY; }
+        break;
     case ST_POWER:
         powerT++;
         update_parts();
@@ -370,7 +386,7 @@ static void draw(void) {
         if (!dialogActive) draw_text_sh(SW - 92, 4, "[Esc] overslaan", C(0x8a80a8));
         break; }
     case ST_MAP: draw_map(); if (toastT > 0) { toastT--; int w = imin(SW - 20, text_w(toastMsg) + 16); panel(SW / 2 - w / 2, 150, w, 18, C(0x221a3a), C(0xe8782a), C(0xffffff)); draw_text_c(SW / 2, 155, toastMsg, C(0xfff0c0)); } break;
-    case ST_PLAY: case ST_PAUSE: case ST_POWER: case ST_CLEAR: case ST_SETTINGS:
+    case ST_PLAY: case ST_PAUSE: case ST_POWER: case ST_CLEAR: case ST_SETTINGS: case ST_BOTASK:
         if (state == ST_SETTINGS && settingsReturn == ST_TITLE) { draw_title(); draw_settings(); break; }
         draw_world();
         draw_hud();
@@ -398,6 +414,7 @@ static void draw(void) {
                 snprintf(s, sizeof s, "Munten: %d / %d", levelCoins, L.coinsTotal); draw_text_c(SW / 2, 76, s, C(0xffe27a));
                 snprintf(s, sizeof s, "Lumenscherf: %s", !L.hasShard ? "-" : (levelShard || SD.shard[L.world][L.idx]) ? "gevonden!" : "nog verborgen..."); draw_text_c(SW / 2, 88, s, C(0xa8f0ff));
                 snprintf(s, sizeof s, "Geheimen ontdekt: %d", levelSecrets); draw_text_c(SW / 2, 100, s, C(0xd8c8ff));
+                if (botUsed) draw_text_c(SW / 2, 124, "Gespeeld met hulp van Lumi", C(0x9af0ff));
                 int sec = levelFrames / 60; snprintf(s, sizeof s, "Tijd: %d:%02d", sec / 60, sec % 60); draw_text_c(SW / 2, 112, s, C(0xd8d0f0));
                 if (clearT > 50 && (gframe / 20) % 2) draw_text_c(SW / 2, 140, "[Enter] Verder", C(0xffffff));
             }
@@ -415,6 +432,22 @@ static void draw(void) {
             }
         }
         if (state == ST_SETTINGS) draw_settings();
+        if (botMode && state == ST_PLAY) {
+            const char *m = "LUMI SPEELT  -  [Esc] zelf verder spelen";
+            int w = text_w(m) + 16;
+            if ((gframe / 30) % 4) { panel(SW / 2 - w / 2, 24, w, 15, WITHA(C(0x0e2a3a), 220), C(0x9af0ff), C(0xffffff)); draw_text_c(SW / 2, 28, m, C(0xc8f8ff)); }
+        }
+        if (state == ST_BOTASK) {
+            dim_screen(150);
+            panel(SW / 2 - 140, 52, 280, 104, C(0x161028), C(0x9af0ff), C(0xffffff));
+            blit(&sLumi[(gframe / 8) % 2], SW / 2 - 7, 60, 0); glow(SW / 2, 66, 18, C(0x9af0ff), 0.5f);
+            char s[96]; snprintf(s, sizeof s, "Je bent al %d keer gevallen in dit level.", levelDeaths);
+            draw_text_c(SW / 2, 80, s, C(0xffffff));
+            draw_text_c(SW / 2, 92, "Lumi: \"Zal ik dit stuk voor je spelen?\"", C(0x9af0ff));
+            draw_text_c(SW / 2, 104, "Je kunt altijd met [Esc] het weer overnemen.", C(0xa898c8));
+            draw_text_c(SW / 2 - 66, 130, botAskSel == 0 ? "> Ja, speel jij maar <" : "Ja, speel jij maar", botAskSel == 0 ? C(0xfff0a0) : C(0xa898c8));
+            draw_text_c(SW / 2 + 70, 130, botAskSel == 1 ? "> Nee, zelf proberen <" : "Nee, zelf proberen", botAskSel == 1 ? C(0xfff0a0) : C(0xa898c8));
+        }
         break;
     case ST_CREDITS: draw_credits(); break;
     }

@@ -163,7 +163,7 @@ typedef struct { int who; const char *text; } Line;
 typedef struct { const Line *lines; int n; } Dialog;
 
 /* ---------- game states ---------- */
-enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM };
+enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM, ST_BOTASK };
 
 /* ---------- input ---------- */
 enum { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_JUMP, K_ATTACK, K_POWER, K_DASH, K_PREV, K_NEXT, K_NOVA, K_PAUSE, K_CONFIRM, K_BACK,
@@ -190,4 +190,7 @@ static void toast(const char *s);
 
 /* global time counter */
 static int gframe;
+/* simMute: the planning bot is simulating ahead, so no sound/toasts/saves.
+   botMode: Lumi is playing the level for the player (Kael cannot be hurt). */
+static int simMute, botMode, levelDeaths;
 #endif

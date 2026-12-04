@@ -255,6 +255,7 @@ static void audio_lock(void) { if (adev) SDL_LockAudioDevice(adev); }
 static void audio_unlock(void) { if (adev) SDL_UnlockAudioDevice(adev); }
 
 static void music_play(int track) {
+    if (simMute) return;
     if (track == cur_track) return;
     audio_lock();
     for (int i = 0; i < 12; i++) V[i].on = 0;
@@ -265,6 +266,7 @@ static void music_play(int track) {
 
 static int sfx_cool[SFX_N];
 static void sfx(int id) {
+    if (simMute) return;
     if (!adev) return;
     if (sfx_cool[id] > gframe) return;
     sfx_cool[id] = gframe + 2;
