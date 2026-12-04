@@ -53,7 +53,12 @@ static int shadow_pass(void) { return P.shiftT > 0 || (P.dashT > 0 && P.dashMode
 static int solid_for(int tx, int ty, int who) {
     int t = tile_at(tx, ty);
     switch (t) {
-    case T_SOLID: case T_BRICK: case T_BREAK: case T_BURN: case T_ICE: case T_VOID: case T_DOOR: case T_SPRING: return 1;
+    case T_SOLID: case T_BRICK: case T_BREAK: case T_BURN: case T_ICE: case T_VOID: case T_SPRING: return 1;
+    case T_DOOR: {   /* co-op: aux 100+g = gate (open while a plate of group g is held), 200+g = bridge (only there while held) */
+        int a = (tx >= 0 && tx < L.w && ty >= 0 && ty < LH) ? L.aux[ty * LW_MAX + tx] : 0;
+        if (a >= 200) return coopOpen[(a - 200) & 63] ? 1 : 0;
+        if (a >= 100) return coopOpen[(a - 100) & 63] ? 0 : 1;
+        return 1; }
     case T_FALSE: return who ? 1 : 0;
     case T_CRUMBLE: return (tx >= 0 && tx < L.w && ty >= 0 && ty < LH && L.aux[ty * LW_MAX + tx] == 2) ? 0 : 2;
     case T_SHWALL: return (who == 0 && shadow_pass()) ? 0 : 1;
@@ -129,6 +134,7 @@ static void break_tile(int tx, int ty) {
     u32 c = t == T_VOID ? C(0x8a4ad8) : t == T_BURN ? C(0x7a4a22) : C(0x8a7a60);
     set_tile(tx, ty, T_EMPTY);
     for (int k = 0; k < 6; k++) spawn_part(tx * TS + 8, ty * TS + 8, frnd2() * 2.5f, -frnd() * 3, 0.2f, 40, c, PT_SQ, 2, 0);
+    if (coopMode && !netApplying && !simMute) coop_evt_break(tx, ty);
 }
 static void ignite_tile(int tx, int ty) {
     if (tile_at(tx, ty) != T_BURN) return;
@@ -144,13 +150,15 @@ static void reveal_false(int tx, int ty) {
 }
 static void open_doors(int x0, int x1) {
     PQ_worldRev++;
-    for (int x = x0; x <= x1; x++) for (int y = 0; y < LH; y++) if (tile_at(x, y) == T_DOOR) { set_tile(x, y, T_EMPTY); burst(x * TS + 8, y * TS + 8, 4, C(0x9a92a0), 2, PT_SQ, 0); }
+    if (coopMode && !netApplying && !simMute) coop_evt_doors(x0, x1);
+    for (int x = x0; x <= x1; x++) for (int y = 0; y < LH; y++) if (tile_at(x, y) == T_DOOR && L.aux[y * LW_MAX + x] < 100) { set_tile(x, y, T_EMPTY); burst(x * TS + 8, y * TS + 8, 4, C(0x9a92a0), 2, PT_SQ, 0); }
     sfx(SFX_DOOR); shake(10, 2);
 }
 
 /* ---------- enemies ---------- */
 static void enemy_kill(Ent *e) {
     e->alive = 0;
+    if (coopMode && !netApplying && !simMute) coop_evt_kill((int)(e - ents));
     burst(e->x + e->w / 2, e->y + e->h / 2, 14, C(0xffffff), 2.5f, PT_SPARK, 1);
     burst(e->x + e->w / 2, e->y + e->h / 2, 8, enemySpr[e->sp][0].px[12 * 24 + 12] ? enemySpr[e->sp][0].px[12 * 24 + 12] : C(0xaaaaaa), 2, PT_SQ, 0);
     sfx(SFX_STOMP);
@@ -590,6 +598,13 @@ static void update_objects(void) {
             if (gframe % 8 == 0) spawn_part(e->x + 6 + frnd2() * 6, e->y + 8 + frnd2() * 8, 0, -0.3f, 0, 30, C(0xa8f0ff), PT_STAR, 1, 1);
             if (ov) { e->alive = 0; levelShard = 1; sfx(SFX_SHARD); burst(e->x + 6, e->y + 8, 30, C(0xa8f0ff), 3, PT_SPARK, 1); toast("Lumenscherf gevonden!"); flashT = 10; flashC = C(0xa8f0ff); }
             break;
+        case E_PLATE: {
+            int on = (ov || coop_partner_over(e->x, e->y - 6, e->w, e->h + 6)) && !coopAssume;
+            if (on) { if (!e->st) { sfx(SFX_CLANK); } e->st = 1; e->t = 25; }
+            else if (e->t > 0) e->t--;
+            else e->st = 0;
+            if (e->st || coopAssume) coopOpen[e->a & 63] = 1;
+            break; }
         case E_CHECKPOINT:
             if (e->flag) add_light(e->x + 8, e->y + 10, 44, 0.8f);
             if (ov && !e->flag) {
@@ -602,7 +617,8 @@ static void update_objects(void) {
             if (e->flag) break;
             add_light(e->x + 12, e->y + 20, 60, 1);
             if (gframe % 4 == 0) spawn_part(e->x + 12 + frnd2() * 10, e->y + 20 + frnd2() * 16, 0, -0.5f, 0, 40, C(0xfff0a0), PT_STAR, 1, 1);
-            if (ov && !clearRequested) { clearRequested = 1; level_clear(); }
+            if (ov && coopMode) coopAtExitNow = 1;
+            else if (ov && !clearRequested) { clearRequested = 1; level_clear(); }
             break;
         case E_SHRINE:
             add_light(e->x + 20, e->y, 60, 1);
@@ -912,7 +928,13 @@ static void draw_tile(int x, int y, int sx, int sy) {
     case T_ICE: blit(&tIce, sx, sy, 0); if (L.aux[i] == 3 && L.tmr[i] < 60 && (gframe & 4)) rect_add(sx, sy, 16, 16, WITHA(C(0xffffff), 60)); break;
     case T_CRUMBLE: if (L.aux[i] == 2) break; blit(&tCrumble[w], sx + (L.aux[i] == 1 ? irnd(-1, 1) : 0), sy, 0); break;
     case T_SPRING: { int sq = L.tmr[i] > 0 ? 3 : 0; blit(&tSpring[w], sx, sy + sq, 0); break; }
-    case T_DOOR: blit(&tDoor[w], sx, sy, 0); break;
+    case T_DOOR:
+        if (L.aux[i] >= 100) {   /* co-op gate / bridge, tinted blue; see-through when you can pass */
+            int g = (L.aux[i] % 100) & 63, solid = L.aux[i] >= 200 ? coopOpen[g] : !coopOpen[g];
+            blit_ex(&tDoor[w], sx, sy, 0, solid ? 255 : 55, 2, C(0x4a9aff), 0.45f);
+            if (!solid && (gframe / 6 + x + y) % 7 == 0) padd(sx + 8, sy + 8, WITHA(C(0x9ac8ff), 180));
+        } else blit(&tDoor[w], sx, sy, 0);
+        break;
     case T_VOID: blit(&tVoid, sx, sy, 0); if ((gframe + x * 5 + y * 3) % 40 < 3) rect_add(sx, sy, 16, 16, WITHA(C(0x8a4ad8), 70)); break;
     case T_SHWALL: blit_ex(&tShwall, sx, sy, 0, shadow_pass() ? 90 : 255, 0, 0, 0); if ((gframe / 4 + x + y) % 9 == 0) padd(sx + (gframe % 16), sy + (x * 7 % 16), WITHA(C(0xc47aff), 160)); break;
     case T_SHPLAT:
@@ -1028,6 +1050,13 @@ static void draw_entity(Ent *e) {
     switch (e->type) {
     case E_COIN: blit(&sCoin[(gframe / 6 + (int)e->ox) % 4], x, y, 0); break;
     case E_BIGCOIN: glow(x + 8, y + 8, 16, C(0xffd84a), 0.4f); blit(&sBigCoin, x, y, 0); break;
+    case E_PLATE: {
+        int d = e->st ? 2 : 0;
+        rectf(x - 1, y + 3, 18, 2, C(0x2a2438));
+        rectf(x + 1, y + d, 14, 4 - d, e->st ? C(0x6ae0ff) : C(0x4a9aff));
+        rectf(x + 2, y + d, 12, 1, C(0xd8f0ff));
+        if (e->st) glow(x + 8, y, 14, C(0x6ae0ff), 0.5f);
+        break; }
     case E_HEART: blit(&sHeart, x, y, 0); break;
     case E_SHARD: glow(x + 6, y + 8, 18, C(0x8af8ff), 0.6f); blit(&sShard, x, y, 0); break;
     case E_CHECKPOINT: if (e->flag) glow(x + 8, y + 8, 20, C(0x8af8ff), 0.5f + 0.2f * sinf(gframe * 0.1f)); blit(&sCheck[e->flag], x, y, 0); break;
@@ -1140,6 +1169,7 @@ static void draw_world(void) {
     for (int i = 0; i < nents; i++) if (ents[i].alive && ents[i].type == E_ENEMY) draw_entity(&ents[i]);
     draw_parts(0);
     if (!P.dead) draw_player();
+    if (coopMode) coop_draw_partner();
     draw_lumi();
     for (int i = 0; i < MAX_PROJ; i++) if (projs[i].alive) draw_proj(&projs[i]);
     draw_liquids();

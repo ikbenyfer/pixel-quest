@@ -295,7 +295,7 @@ static void draw_logo(int y) {
     draw_text_big_c(SW / 2, y + 36, t2, C(0xd8e8ff), C(0x1a0a2a), 2);
     for (int i = 0; i < 8; i++) { float a = gframe * 0.02f + i * 0.785f; int ox = SW / 2 + (int)(cosf(a) * 120), oy = y + 16 + (int)(sinf(a) * 30); glow(ox, oy, 10, POWER_COL[i], 0.6f); circf(ox, oy, 2, POWER_COL[i]); }
 }
-static const char *TITLE_ITEMS[6] = {"Verder spelen", "Nieuw spel", "Instellingen", "Speedrun tijden", "Credits", "Afsluiten"};
+static const char *TITLE_ITEMS[7] = {"Verder spelen", "Nieuw spel", "Samen spelen (online)", "Instellingen", "Speedrun tijden", "Credits", "Afsluiten"};
 static void draw_title(void) {
     int t = gframe;
     grad_rows(0, SH, C(0x2a3a8a), C(0xf0b890));
@@ -311,8 +311,8 @@ static void draw_title(void) {
     int lx = 90 + (int)(sinf(t * 0.04f) * 6), ly = 148 + (int)(sinf(t * 0.07f) * 4);
     glow(lx, ly, 16, C(0x9af0ff), 0.6f); blit(&sLumi[(t / 8) % 2], lx - 7, ly - 6, 0);
     int has = SD.magic != 0;
-    for (int i = 0; i < 6; i++) {
-        int y = 116 + i * 15;
+    for (int i = 0; i < 7; i++) {
+        int y = 112 + i * 14;
         int dis = i == 0 && !has;
         u32 c = dis ? C(0x6a6080) : (i == menuSel ? C(0xfff0a0) : C(0xe0d8f8));
         if (i == menuSel) { int w = text_w(TITLE_ITEMS[i]) + 20; panel(SW / 2 - w / 2, y - 4, w, 15, WITHA(C(0x1a1030), 200), C(0xc8a0ff), C(0xffffff)); blit(&sPowerIcon[(gframe / 30) % 8], SW / 2 - w / 2 - 14, y - 3, 0); }

@@ -72,7 +72,7 @@ enum { PW_DASH, PW_ICE, PW_FIRE, PW_WIND, PW_WATER, PW_SHADOW, PW_TIME, PW_LIGHT
 /* ---------- entities ---------- */
 enum {
     E_NONE, E_COIN, E_SHARD, E_HEART, E_CHECKPOINT, E_EXIT, E_SHRINE, E_NPC, E_SIGN, E_MPLAT,
-    E_CRUSHER, E_SAW, E_TORCH, E_GEYSER, E_ICICLE, E_BUBBLE, E_ENEMY, E_GUST, E_BIGCOIN
+    E_CRUSHER, E_SAW, E_TORCH, E_GEYSER, E_ICICLE, E_BUBBLE, E_ENEMY, E_GUST, E_BIGCOIN, E_PLATE
 };
 enum { B_WALKER, B_FLYER, B_CHASER, B_TURRET, B_JUMPER, B_SWIMMER, B_SWOOPER };
 
@@ -156,6 +156,16 @@ typedef struct { int music, sfx, shake, fullscreen, scale, timer; } Settings;
 /* speedrun leaderboard (local, per computer / browser). Runs where Lumi helped don't count. */
 typedef struct { int magic; int lv[8][5][5]; int full[5]; } Times;
 static Times TM;
+/* ---------- online co-op (net.c, coop.c) ---------- */
+static int coopMode, coopAssume, netApplying, coopAtExitNow;
+static u8 coopOpen[64];
+static void coop_evt_break(int tx, int ty);
+static void coop_evt_doors(int x0, int x1);
+static void coop_evt_kill(int idx);
+static int coop_partner_over(float x, float y, float w, float h);
+static void coop_draw_partner(void);
+static void coop_frame_begin(void);
+static void coop_frame_end(void);
 #define PQ_VERSION "1.1"
 #ifndef PQ_BUILD
 #define PQ_BUILD 0
@@ -170,11 +180,11 @@ typedef struct { int who; const char *text; } Line;
 typedef struct { const Line *lines; int n; } Dialog;
 
 /* ---------- game states ---------- */
-enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM, ST_BOTASK, ST_TIMES };
+enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, ST_ENDING, ST_CLEAR, ST_POWER, ST_CONFIRM, ST_BOTASK, ST_TIMES, ST_COOP };
 
 /* ---------- input ---------- */
 enum { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_JUMP, K_ATTACK, K_POWER, K_DASH, K_PREV, K_NEXT, K_NOVA, K_PAUSE, K_CONFIRM, K_BACK,
-       K_P1, K_P2, K_P3, K_P4, K_P5, K_P6, K_P7, K_P8, K_N };
+       K_P1, K_P2, K_P3, K_P4, K_P5, K_P6, K_P7, K_P8, K_TELE, K_N };
 static int kdown[K_N], kprev[K_N];
 #define DOWN(k) (kdown[k])
 #define PRESSED(k) (kdown[k] && !kprev[k])

@@ -336,6 +336,41 @@ static void gate(int p) {
     }
 }
 
+/* ----- co-op puzzles: pressure plates (one player holds, the other passes) ----- */
+static int gGroup;
+static void plate_at(int tx, int ty, int g) { Ent *e = ent_new(E_PLATE, tx * TS, ty * TS - 4, 16, 4); if (e) e->a = g; }
+static void coop_gate(void) {           /* a gate from floor to ceiling, a plate on both sides */
+    int g = gGroup++ & 63;
+    if (gy < 8) { gy = 8; seg_flat(2, 0); }
+    seg_flat(6, 0);
+    plate_at(gx - 4, gy, g);
+    for (int i = 0; i < 2; i++) {
+        col(gx + i, gy);
+        for (int y = 0; y < gy; y++) { set_tile(gx + i, y, T_DOOR); L.aux[y * LW_MAX + gx + i] = (u8)(100 + g); }
+    }
+    gx += 2;
+    seg_flat(6, 0);
+    plate_at(gx - 4, gy, g);
+    coin_row(gx - 3, 2, gy - 2);
+}
+static void coop_bridge(void) {         /* a wide pit; the bridge is only there while a plate is held */
+    int g = gGroup++ & 63;
+    if (gy < 8) { gy = 8; seg_flat(2, 0); }
+    seg_flat(5, 0);
+    plate_at(gx - 3, gy, g);
+    int n = 13;
+    for (int i = 0; i < n; i++) { pit_col(gx + i); set_tile(gx + i, gy, T_DOOR); L.aux[gy * LW_MAX + gx + i] = (u8)(200 + g); }
+    coin_row(gx + 3, n - 6, gy - 2);
+    gx += n;
+    seg_flat(5, 0);
+    plate_at(gx - 3, gy, g);
+}
+static void coop_double(void) {         /* gate whose plate sits on a high ledge reached from the other side's plate bridge */
+    coop_bridge();
+    seg_flat(2, 0);
+    coop_gate();
+}
+
 static void checkpoint_here(void) {
     seg_flat(3, 0);
     ent_new(E_CHECKPOINT, (gx - 2) * TS, (gy - 2) * TS, 16, 32);
@@ -417,8 +452,11 @@ static void gen_level(int w, int idx) {
     L.world = w; L.idx = idx; L.w = LW_MAX; L.h = LH;
     gW = w; gIdx = idx; gCeil = 0; gShardPlaced = 0;
     GR.s = 0x1234567u + (u32)w * 7919u + (u32)idx * 104729u;
+    if (coopMode) GR.s = 0xC0DE5EEDu + (u32)w * 15485863u + (u32)idx * 32452843u;
+    gGroup = 0;
     for (int i = 0; i < 20; i++) rn(&GR);
     for (int p = 0; p < PW_N; p++) gAvail[p] = p < w || (p == w && idx >= 1);
+    if (coopMode) for (int p = 0; p < PW_N; p++) gAvail[p] = p <= w;
     for (int i = 0; i < LW_MAX * LH; i++) L.t[i] = T_EMPTY;
     L.weather = w; L.dark = 0;
     if (w == 0 && idx == 2) L.dark = 170;
@@ -429,7 +467,7 @@ static void gen_level(int w, int idx) {
     if (w == 7) L.dark = 150;
     if (w == 1) { L.slippery = 1; L.cold = 1; L.blizzard = idx == 2; }
     if (w == 4) L.flood = (int[]){15, 12, 5, 10}[imin(idx, 3)];
-    if (idx == 4) { gen_boss_arena(); return; }
+    if (idx == 4 && !coopMode) { gen_boss_arena(); return; }
     int len = (int[]){150, 190, 215, 230}[idx] + w * 6;
     gx = 0; gy = 13;
     seg_flat(8, 0);
@@ -445,17 +483,29 @@ static void gen_level(int w, int idx) {
         else for (int k = 0; k < imin(w + 1, 4); k++) plan[np++] = rni(&GR, 0, w);
         plan[np++] = w;
     }
+    if (coopMode) {   /* co-op plan: power gates of this world mixed with puzzles for two (codes 100+) */
+        np = 0;
+        int nc = 2 + idx, npw = 2 + (idx + w) / 3;
+        for (int k = 0; k < nc + npw && np < 12; k++) {
+            if (k % 2 == 0 && nc > 0) { plan[np++] = 100 + (k / 2 + idx + w) % 3; nc--; }
+            else if (npw > 0) { plan[np++] = (k % 3 == 1) ? w : rni(&GR, 0, w); npw--; }
+            else if (nc > 0) { plan[np++] = 100 + (k + w) % 3; nc--; }
+        }
+    }
     gSecretsLeft = idx == 3 ? 3 : (idx == 0 ? 1 : 2);
+    if (coopMode) gSecretsLeft = 1;
     int nextGate = 0, cps = 0, npcDone = 0;
     int nTable = (int)(sizeof NPC_TABLE / sizeof NPC_TABLE[0]);
     while (gx < len - 20) {
         float prog = (float)gx / len;
         if (np && nextGate < np && prog > 0.12f + 0.75f * nextGate / np) {
-            if (idx == 3 && w == 6 && nextGate >= 1 && nextGate <= 4) { gate(plan[nextGate]); nextGate++; continue; } /* chained puzzle */
-            gate(plan[nextGate++]); seg_flat(2, 0); continue;
+            if (idx == 3 && w == 6 && !coopMode && nextGate >= 1 && nextGate <= 4) { gate(plan[nextGate]); nextGate++; continue; } /* chained puzzle */
+            int gp = plan[nextGate++];
+            if (gp == 100) coop_gate(); else if (gp == 101) coop_bridge(); else if (gp == 102) coop_double(); else gate(gp);
+            seg_flat(2, 0); continue;
         }
         if (cps < 2 && prog > (cps + 1) / 3.f) { checkpoint_here(); cps++; continue; }
-        if (!npcDone && prog > 0.2f) {
+        if (!npcDone && prog > 0.2f && !coopMode) {
             npcDone = 1;
             for (int i = 0; i < nTable; i++) if (NPC_TABLE[i][0] == w && NPC_TABLE[i][1] == idx) { npc_here(NPC_TABLE[i][2], NPC_TABLE[i][3]); break; }
             continue;
@@ -466,7 +516,7 @@ static void gen_level(int w, int idx) {
     }
     while (gSecretsLeft-- > 0) seg_secret();
     if (!gShardPlaced) seg_secret();
-    finish_level(idx == 0);
+    finish_level(idx == 0 && !coopMode);
     post_process();
     if (w == 4 && L.flood > 0) for (int x = 6; x < L.w - 6; x += 18) { Ent *b = ent_new(E_BUBBLE, x * TS, (LH - 3) * TS, 12, 12); if (b) b->oy = b->y; }
 }

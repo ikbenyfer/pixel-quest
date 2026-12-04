@@ -73,7 +73,7 @@ static int blob_read(const char *path, void *d, int n) { FILE *f = fopen(path, "
 static void blob_remove(const char *path) { remove(path); }
 #endif
 static void save_write(void) {
-    if (testMode || simMute) return;
+    if (testMode || simMute || coopMode) return;
     SD.magic = 0x50514538; SD.version = 1;
     if (blob_write(savePath, &SD, sizeof SD)) PQ_saveFlash = 90;
 }
@@ -126,12 +126,12 @@ static void on_player_respawn(void) {
         P.nova = keepNova; bannerT = 0;
     } else player_reset(cpX, cpY);
     P.inv = 60;
-    if (!botMode && !testMode && levelDeaths >= botAskAt) { state = ST_BOTASK; botAskSel = 0; botAskAt = levelDeaths + 5; sfx(SFX_SELECT); }
+    if (!botMode && !testMode && !coopMode && levelDeaths >= botAskAt) { state = ST_BOTASK; botAskSel = 0; botAskAt = levelDeaths + 5; sfx(SFX_SELECT); }
 }
 static void level_clear(void) {
     state = ST_CLEAR; clearT = 0; sfx(SFX_CLEAR); music_play(TR_SILENT);
     lastRank = -1; lastPB = TM.lv[L.world][L.idx][0];
-    if (!simMute && !testMode && !botUsed) { lastRank = times_insert(TM.lv[L.world][L.idx], levelFrames); if (lastRank >= 0) times_write(); }
+    if (!simMute && !testMode && !botUsed && !coopMode) { lastRank = times_insert(TM.lv[L.world][L.idx], levelFrames); if (lastRank >= 0) times_write(); }
 }
 static void finalize_clear(void) {
     int w = L.world, l = L.idx;
@@ -220,7 +220,9 @@ static void update_play(void) {
         L.bossStarted = 1; boss_init(L.world);
         if (!bossIntroSeen[L.world]) { bossIntroSeen[L.world] = 1; dialog_start(DLG_BOSS_IN[L.world], AF_NONE); }
     }
+    coop_frame_begin();
     update_objects();
+    coop_frame_end();
     player_attacks();
     boss_update();
     update_projs();
@@ -236,26 +238,32 @@ static void menu_nav(int *sel, int n) {
     if (PRESSED(K_UP)) { *sel = (*sel + n - 1) % n; sfx(SFX_MOVE); }
     if (PRESSED(K_DOWN)) { *sel = (*sel + 1) % n; sfx(SFX_MOVE); }
 }
+static void coop_hud(void);
+#include "net.c"
+#include "coop.c"
 static void apply_video(void);
 static void update(void) {
     gframe++;
+    coop_pump();
     switch (state) {
+    case ST_COOP: coop_lobby_update(); break;
     case ST_TITLE: {
         int has = SD.magic != 0;
-        menu_nav(&menuSel, 6);
-        if (!has && menuSel == 0 && (PRESSED(K_UP) || PRESSED(K_DOWN))) menuSel = PRESSED(K_UP) ? 5 : 1;
+        menu_nav(&menuSel, 7);
+        if (!has && menuSel == 0 && (PRESSED(K_UP) || PRESSED(K_DOWN))) menuSel = PRESSED(K_UP) ? 6 : 1;
         if (PRESSED(K_CONFIRM)) {
             sfx(SFX_SELECT);
             switch (menuSel) {
             case 0: if (has) continue_game(); break;
             case 1: if (has) { state = ST_CONFIRM; confirmKind = 0; confirmSel = 1; } else start_new_game(); break;
-            case 2: state = ST_SETTINGS; settingsReturn = ST_TITLE; setSel = 0; break;
-            case 3: state = ST_TIMES; timesPage = 0; break;
-            case 4: state = ST_CREDITS; creditsY = SH; creditsEnding = 0; music_play(TR_CREDITS); break;
+            case 2: coop_open_lobby(); break;
+            case 3: state = ST_SETTINGS; settingsReturn = ST_TITLE; setSel = 0; break;
+            case 4: state = ST_TIMES; timesPage = 0; break;
+            case 5: state = ST_CREDITS; creditsY = SH; creditsEnding = 0; music_play(TR_CREDITS); break;
 #ifndef __EMSCRIPTEN__
-            case 5: running = 0; break;
+            case 6: running = 0; break;
 #else
-            case 5: toast("Sluit het tabblad om te stoppen. Je voortgang is opgeslagen."); break;
+            case 6: toast("Sluit het tabblad om te stoppen. Je voortgang is opgeslagen."); break;
 #endif
             }
         }
@@ -340,9 +348,10 @@ static void update(void) {
     case ST_CLEAR:
         clearT++;
         update_parts();
-        if (clearT > 50 && (PRESSED(K_CONFIRM) || PRESSED(K_JUMP))) finalize_clear();
+        if (clearT > 50 && (PRESSED(K_CONFIRM) || PRESSED(K_JUMP))) { if (coopMode) coop_after_clear(); else finalize_clear(); }
         break;
     case ST_PAUSE:
+        if (coopMode) { coop_pause_update(); break; }
         if (invOpen) { if (PRESSED(K_BACK) || PRESSED(K_CONFIRM) || PRESSED(K_PAUSE)) { invOpen = 0; sfx(SFX_MOVE); } break; }
         menu_nav(&pauseSel, 6);
         if (PRESSED(K_PAUSE) || (PRESSED(K_BACK) && !PRESSED(K_CONFIRM))) { state = ST_PLAY; break; }
@@ -396,6 +405,7 @@ static void draw_play_overlay(void) {
 static void draw(void) {
     switch (state) {
     case ST_TITLE: draw_title(); break;
+    case ST_COOP: coop_lobby_draw(); break;
     case ST_TIMES: {
         draw_title(); dim_screen(190);
         panel(16, 10, SW - 32, SH - 20, C(0x161028), C(0xffd060), C(0xffffff));
@@ -445,6 +455,7 @@ static void draw(void) {
         if (state == ST_SETTINGS && settingsReturn == ST_TITLE) { draw_title(); draw_settings(); break; }
         draw_world();
         draw_hud();
+        if (coopMode) coop_hud();
         draw_play_overlay();
         draw_dialog();
         if (flashT > 0) rect_add(0, 0, SW, SH, WITHA(flashC, imin(255, flashT * 10)));
@@ -479,7 +490,8 @@ static void draw(void) {
                 if (clearT > 50 && (gframe / 20) % 2) draw_text_c(SW / 2, 140, "[Enter] Verder", C(0xffffff));
             }
         }
-        if (state == ST_PAUSE) {
+        if (state == ST_PAUSE && coopMode) coop_pause_draw();
+        else if (state == ST_PAUSE) {
             dim_screen(140);
             if (invOpen) draw_inventory();
             else {
@@ -525,6 +537,7 @@ static void poll_input(void) {
     kdown[K_PREV] = KK(Q); kdown[K_NEXT] = KK(E); kdown[K_NOVA] = KK(V) || KK(O); kdown[K_PAUSE] = KK(ESCAPE) || KK(P);
     kdown[K_CONFIRM] = KK(RETURN) || KK(SPACE) || KK(Z) || KK(KP_ENTER); kdown[K_BACK] = KK(ESCAPE) || KK(BACKSPACE) || KK(X);
     for (int i = 0; i < 8; i++) kdown[K_P1 + i] = k[SDL_SCANCODE_1 + i] || keyLatch[SDL_SCANCODE_1 + i];
+    kdown[K_TELE] = KK(T);
     memset(keyLatch, 0, sizeof keyLatch);
     for (int p = 0; p < 4; p++) {
         SDL_GameController *g = pads[p];
@@ -692,6 +705,50 @@ static int run_autotest(void) {
         fprintf(f, "Boss %d %-32s %s after %d frames (%.1f s), phase %d, hp %d\n", w + 1, BOSS_NAMES[w], ok ? "DEFEATED" : "NOT DEFEATED", fr, fr / 60.f, B.phase, B.hp);
         state = ST_PLAY;
     }
+    fprintf(f, "\nCo-op levels (bot plays alone; the partner is assumed to hold every plate):\n");
+    for (int w = 0; w < 8; w++)
+        for (int l = 0; l < 4; l++) {
+            new_game();
+            coopMode = 1; coopAssume = 1; coopInLevel = 1; coopHost = 0; coopPeerAlive = 0;
+            for (int k = 0; k < 8; k++) SD.powers[k] = k <= w;
+            SD.maxhp = 5;
+            load_level(w, l, -1); flush_dialog();
+            int plates = 0, gates = 0, bridges = 0;
+            for (int i = 0; i < nents; i++) if (ents[i].alive && ents[i].type == E_PLATE) plates++;
+            for (int i = 0; i < LW_MAX * LH; i++) if (L.t[i] == T_DOOR && L.aux[i] >= 100) { if (L.aux[i] >= 200) bridges++; else gates++; }
+            int fr = 0, ex = 0; float sx = 0, sy = 0;
+            Uint32 t0 = SDL_GetTicks();
+            int ok = bot_playtest(&fr, &ex, &sx, &sy) && plates >= 4;
+            if (!ok) fails++;
+            fprintf(f, "C%d-%d %-26s %s %4d moves, %4d searched, %2d plates, %3d gate tiles, %3d bridge tiles, %u ms\n", w + 1, l + 1, COOP_NAMES[w][l], ok ? "BEATEN" : "STUCK ", fr, ex, plates, gates, bridges, SDL_GetTicks() - t0);
+            if (!ok) { P.x = sx; P.y = sy; bot_diag(f); }
+            fflush(f);
+            coopMode = 0; coopAssume = 0; coopInLevel = 0;
+        }
+    fprintf(f, "\nOnline (two connections through the public MQTT server): ");
+    fflush(f);
+    {
+        static NetConn a, b;
+        char ta[64], tb[64];
+        snprintf(ta, sizeof ta, "pixelquest-coop/T%08x/a", (unsigned)rnd());
+        snprintf(tb, sizeof tb, "pixelquest-coop/T%08x/b", (unsigned)rnd());
+        netTestA = netTestB = 0;
+        net_open(&a, ta, tb, net_test_a); net_open(&b, tb, ta, net_test_b);
+        Uint32 t0 = SDL_GetTicks();
+        while (SDL_GetTicks() - t0 < 20000 && !(netTestA && netTestB)) {
+            net_pump(&a); net_pump(&b);
+            if (a.st == NC_READY && b.st == NC_READY && (SDL_GetTicks() / 250) % 2 == 0) {
+                MsgHello h = {'H', PQ_BUILD, 1, 0, 0};
+                net_publish(&a, &h, sizeof h); net_publish(&b, &h, sizeof h);
+            }
+            if (a.st == NC_ERROR || b.st == NC_ERROR) break;
+            SDL_Delay(20);
+        }
+        int ok = netTestA && netTestB;
+        fprintf(f, "%s after %u ms (a: %s, b: %s)\n", ok ? "OK" : "FAIL", SDL_GetTicks() - t0, a.st == NC_READY ? "ready" : a.err, b.st == NC_READY ? "ready" : b.err);
+        net_close(&a); net_close(&b);
+        if (!ok) fails++;
+    }
     fprintf(f, "\nSave/load roundtrip: ");
     {
         SaveData a = SD; a.coins = 1234; a.powers[3] = 1;
@@ -762,6 +819,7 @@ static void frame(void) {
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) running = 0;
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) keyLatch[e.key.keysym.scancode] = 1;
+        if (e.type == SDL_KEYDOWN && state == ST_COOP) coop_key(e.key.keysym.scancode);
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
         if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i]) pads[i] = SDL_GameControllerOpen(i); }
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
@@ -807,11 +865,13 @@ int main(int argc, char **argv) {
     snprintf(savePath, sizeof savePath, "pixelquest_save");
     snprintf(setPath, sizeof setPath, "pixelquest_settings");
     snprintf(timesPath, sizeof timesPath, "pixelquest_times");
+    snprintf(coopPath, sizeof coopPath, "pixelquest_coop");
 #else
     char *pref = SDL_GetPrefPath("PixelQuest", "EightPowers");
     snprintf(savePath, sizeof savePath, "%ssave.dat", pref ? pref : "");
     snprintf(setPath, sizeof setPath, "%ssettings.dat", pref ? pref : "");
     snprintf(timesPath, sizeof timesPath, "%stimes.dat", pref ? pref : "");
+    snprintf(coopPath, sizeof coopPath, "%scoop.dat", pref ? pref : "");
     if (pref) SDL_free(pref);
 #endif
     settings_read();
@@ -847,6 +907,7 @@ int main(int argc, char **argv) {
 #else
     while (running) frame();
 #endif
+    if (coopMode) coop_leave();
     if (state == ST_PLAY || state == ST_PAUSE) save_write();
     settings_write();
     SDL_Quit();

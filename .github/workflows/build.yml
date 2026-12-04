@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Compile (Linux)
-        run: gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -DPQ_BUILD=${{ github.run_number }} $(sdl2-config --cflags) src/main.c -o pixelquest $(sdl2-config --libs) -lm
+        run: gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -DPQ_BUILD=${{ github.run_number }} $(sdl2-config --cflags) src/main.c src/net_sock.c -o pixelquest $(sdl2-config --libs) -lm
       - name: Autotest
         run: |
           set +e
@@ -40,8 +40,8 @@ jobs:
           S=SDL2-2.30.9/x86_64-w64-mingw32
           python3 tools/make_icon.py
           x86_64-w64-mingw32-windres res.rc -O coff -o res.o
-          x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -DPQ_BUILD=${{ github.run_number }} -I$S/include -I$S/include/SDL2 src/main.c res.o -o PixelQuest.exe -L$S/lib \
-            -static -lmingw32 -lSDL2main -lSDL2 -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -mwindows
+          x86_64-w64-mingw32-gcc -std=gnu11 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -DPQ_BUILD=${{ github.run_number }} -I$S/include -I$S/include/SDL2 src/main.c src/net_sock.c res.o -o PixelQuest.exe -L$S/lib \
+            -static -lmingw32 -lSDL2main -lSDL2 -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lws2_32 -mwindows
           mkdir -p dist && cp PixelQuest.exe README.md dist/ 2>/dev/null || cp PixelQuest.exe dist/
       - uses: actions/upload-artifact@v4
         with:
