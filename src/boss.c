@@ -627,9 +627,9 @@ static void boss_draw_proj(Proj *p, int x, int y) {
 }
 static void boss_draw_bar(void) {
     if (!B.active || !L.bossStarted) return;
-    int w = 200, x = SW / 2 - w / 2, y = SH - 22;
+    int w = 196, x = SW - w - 12, y = SH - 22;
     panel(x - 6, y - 12, w + 12, 26, C(0x1a1020), C(0x5a4a7a), C(0x8a7aaa));
-    if (B.id == 7) draw_text(x, y - 9, "MALGRATH", C(0xffe8c8)); else draw_text_c(SW / 2, y - 9, BOSS_NAMES[B.id], C(0xffe8c8));
+    if (B.id == 7) draw_text(x, y - 9, "MALGRATH", C(0xffe8c8)); else draw_text_c(x + w / 2, y - 9, BOSS_NAMES[B.id], C(0xffe8c8));
     rectf(x, y, w, 6, C(0x2a1020));
     int f = B.maxhp ? w * B.hp / B.maxhp : 0;
     u32 bc = B.id == 7 ? (B.phase == 0 ? C(0x8a4ad8) : B.phase == 1 ? C(0xe8404a) : C(0xffffff)) : C(0xe8404a);

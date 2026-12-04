@@ -396,7 +396,7 @@ static const char *POWER_DESC[8] = {
     "[C] Vuurbal: verbrandt barricades en steekt fakkels aan.",
     "Dubbele sprong, zweven (spring vasthouden). [C] windstoot.",
     "Snel zwemmen, eindeloze adem. [C] stroom of schild.",
-    "[C] Schaduwvorm: door schaduwmuren, over schaduwplatforms.",
+    "[C] Schaduwvorm: door schaduwmuren en -platforms.",
     "[C] Stopt platforms, pletters, zagen en vijanden even.",
     "[C] Lichtstraal: breekt leegte, toont lichtplatforms. [V] Nova."};
 static void draw_inventory(void) {
