@@ -518,7 +518,7 @@ static u8 vseen[LW_MAX * LH];
 static int validate_level(char *msg, int msglen) {
     u8 *seen = vseen;
     static int qx[LW_MAX * LH], qy[LW_MAX * LH];
-    memset(seen, 0, sizeof seen);
+    memset(vseen, 0, sizeof vseen);
     /* moving platform paths and frozen pools count as ground */
     for (int i = 0; i < nents; i++) {
         Ent *e = &ents[i];
