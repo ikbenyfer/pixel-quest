@@ -586,7 +586,7 @@ static int run_autotest(void) {
             int fr = 0, think = 0, res = 0, worst = 0;
             for (; fr < 60 * 60 * 15; fr++) {
                 memset(kdown, 0, sizeof kdown);
-                if (state != ST_PLAY) { res = state == ST_CLEAR || state == ST_POWER; break; }
+                if (state != ST_PLAY) { res = state == ST_CLEAR || state == ST_POWER || state == ST_ENDING; break; }
                 if (!botMode) break;
                 Uint32 t1 = SDL_GetTicks();
                 int run = bot_drive();
@@ -596,7 +596,7 @@ static int run_autotest(void) {
             }
             simMute--;
             if (!res) fails++;
-            fprintf(f, "%d-%d %-22s %s %6d frames (%d thinking), slowest frame %d ms, tile %d of %d\n", w + 1, l + 1, LEVEL_NAMES[w][l], res ? "BEATEN" : "STUCK ", fr, think, worst, (int)(P.x / TS), L.w);
+            fprintf(f, "%d-%d %-22s %s %6d frames (%d thinking), slowest frame %d ms, tile %d,%d of %d, state %d, replans %d (last off by %.0f px)%s\n", w + 1, l + 1, LEVEL_NAMES[w][l], res ? "BEATEN" : "STUCK ", fr, think, worst, (int)(P.x / TS), (int)(P.y / TS), L.w, state, botReplans, botLastDev, botGaveUp ? ", gave up" : "");
             fflush(f);
             bot_stop();
         }

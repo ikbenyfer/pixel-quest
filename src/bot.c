@@ -280,9 +280,10 @@ static void bot_diag(FILE *f) {
 enum { BOT_IDLE, BOT_THINK, BOT_EXEC };
 static BotSeg botSeg[BOT_MAXSEG];
 static int botPhase, botN, botS, botF, botStep, botFails, botBossT, botKeys[K_N];
+static int botReplans, botGaveUp; static float botLastDev;   /* diagnostics for the autotest */
 static BotSnap botLive;
 static Part botParts[MAX_PART];
-static void bot_start(void) { botMode = 1; botUsed = 1; botPhase = BOT_IDLE; botFails = 0; botBossT = 0; toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
+static void bot_start(void) { botMode = 1; botUsed = 1; botPhase = BOT_IDLE; botFails = 0; botBossT = 0; bvisitCap = 3; botReplans = 0; botGaveUp = 0; botLastDev = 0; toast("Lumi neemt het over! Druk op Esc om zelf verder te spelen."); }
 static void bot_stop(void) { botMode = 0; botPhase = BOT_IDLE; memset(kdown, 0, sizeof kdown); }
 
 /* Lumi fights a boss with the eight powers (same rules the real attacks follow) */
@@ -315,9 +316,11 @@ static int bot_drive(void) {
     if (P.dead || hitstop > 0) { }
     else if (L.isBoss && L.bossStarted) bot_boss_assist();
     else if (botPhase == BOT_IDLE) {
+        memset(kprev, 0, sizeof kprev); memset(botKeys, 0, sizeof botKeys);
         bot_save(&botLive); memcpy(botParts, parts, sizeof parts);
         simMute++;
-        bot_search_begin(P.x + 30 * TS, 90);
+        /* tier 0/1: look 30 tiles ahead; tier 2: search all the way to the exit */
+        if (botFails >= 2) bot_search_begin(1e9f, BOT_MAXDEPTH); else bot_search_begin(P.x + 30 * TS, 90);
         simMute--;
         bot_load(&botLive); memcpy(parts, botParts, sizeof parts);
         botPhase = BOT_THINK; run = 0;
@@ -325,21 +328,22 @@ static int bot_drive(void) {
         bot_save(&botLive); memcpy(botParts, parts, sizeof parts);
         simMute++;
         int r = bot_search_step(0, 1);
+        if (r == 0 && bexpand > (botFails >= 2 ? 2500 : 600)) r = -1;   /* this tier took too long */
         simMute--;
         bot_load(&botLive); memcpy(parts, botParts, sizeof parts);
         run = 0;
         if (r > 0) { botPhase = BOT_EXEC; botStep = 0; botS = botN = 0; botFails = 0; }
         else if (r < 0) {
             /* nothing found within reach: allow revisits and try again, then give up */
-            if (++botFails > 2) { bot_stop(); toast("Lumi: \"Hier kom ik niet verder... probeer jij het?\""); }
-            else { botPhase = BOT_IDLE; bvisitCap = 6; }
+            if (++botFails > 2) { botGaveUp = 1; bot_stop(); toast("Lumi: \"Hier kom ik niet verder... probeer jij het?\""); }
+            else { botPhase = BOT_IDLE; bvisitCap = 8; }
         }
     }
     if (botPhase == BOT_EXEC && run && !(L.isBoss && L.bossStarted) && !P.dead && hitstop == 0) {
         if (botS >= botN) {
             if (botStep > 0) {   /* check we are where the plan said; otherwise plan again */
                 float ex = bpathX[botStep - 1], ey = bpathY[botStep - 1];
-                if (fabsf(P.x - ex) > 8 || fabsf(P.y - ey) > 8) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
+                if (fabsf(P.x - ex) > 8 || fabsf(P.y - ey) > 8) { botReplans++; botLastDev = fabsf(P.x - ex) + fabsf(P.y - ey); botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
             }
             if (botStep >= bpathN) { botPhase = BOT_IDLE; bvisitCap = 3; goto done; }
             botN = bot_macro(bpath[botStep++], botSeg); botS = 0; botF = 0;
