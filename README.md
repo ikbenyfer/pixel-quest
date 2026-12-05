@@ -7,6 +7,8 @@ Een 2D pixel-art platformer in C. Kael en zijn lichtgeest Lumi reizen door acht 
 1. Download `PixelQuest.exe` (of `PixelQuest-Windows.zip`) bij **Releases** van deze repository.
 2. Dubbelklik `PixelQuest.exe`. Je hoeft niets te installeren, alles zit in de exe en het verhaal werkt volledig offline (alleen "Samen spelen" heeft internet nodig).
 
+Xbox 360 (gemodde console, RGH/JTAG): download `PixelQuest-Xbox360.zip` bij Releases, kopieer de map `PixelQuest` met `default.xex` naar de console en start hem vanuit Aurora, FreeStyle Dash of XeXMenu. Gemaakt met [xsdk](https://github.com/xenosworks/xsdk) (MIT), zonder Microsoft-code.
+
 Of speel in de browser, ook op je telefoon of tablet: https://ikbenyfer.github.io/pixel-quest/
 
 Voortgang en instellingen worden automatisch opgeslagen in
@@ -53,7 +55,7 @@ De website en de Windows-app kunnen met elkaar spelen, zolang ze hetzelfde build
 - Verhaal met intro, dialogen, terugkerende personages (Fenn, Halvard, Ignis, Nerea, Mara), baas-scènes, finale en epiloog
 - Fenn's winkel op de wereldkaart: koop extra hartcontainers met je munten
 - Hulp van Lumi: ga je 5 keer dood in één level, dan biedt Lumi aan het level voor je te spelen. Druk op Esc om het zelf weer over te nemen.
-- Speedrun: zet de Speedrun-timer aan bij Instellingen (leveltijd in honderdsten, totale speeltijd en je record). In het hoofdmenu staat "Speedrun tijden": de top 3 per level en de top 5 voor het hele spel. Tijden worden lokaal bewaard; runs met hulp van Lumi tellen niet mee.
+- Speedrun: zet de Speedrun-timer aan bij Instellingen (leveltijd in honderdsten, totale speeltijd en je record). In het hoofdmenu staat "Speedrun tijden": de top 3 per level en de top 5 voor het hele spel. Je eigen tijden worden lokaal bewaard. Kies bij "Speedrun tijden" een naam (N, of Y op de controller), dan gaan je beste tijden ook naar de online wereldranglijst: per level het wereldrecord (WR, ook in beeld tijdens het spelen) en de wereld top 10 voor het hele spel. Website, Windows, Linux en Xbox 360 delen dezelfde ranglijst. Runs met hulp van Lumi tellen niet mee.
 - Eigen muziek per wereld en per baas, plus geluidseffecten, allemaal real-time gesynthetiseerd
 
 ## Zelf bouwen

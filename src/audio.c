@@ -1,5 +1,9 @@
 /* Original chiptune synthesizer: procedurally composed music per world + sound effects */
+#ifdef PQ_XENON
+#define AR 48000 /* the Xbox 360 plays 48 kHz */
+#else
 #define AR 44100
+#endif
 #define NV 40
 enum { W_SQ, W_TRI, W_SAW, W_SIN, W_NOISE, W_KICK };
 typedef struct {

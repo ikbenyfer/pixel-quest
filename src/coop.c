@@ -42,6 +42,19 @@ typedef struct { u8 type, lvl; float x, y; short vx, vy; signed char dir; u8 ani
 typedef struct { u8 type, lvl; short a, b; } MsgEvt;
 #pragma pack(pop)
 
+/* on the wire numbers are little endian, so the Xbox 360 (big endian) can play with a PC or the website */
+#include <stddef.h>
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+static void sw32(u8 *b) { u8 t = b[0]; b[0] = b[3]; b[3] = t; t = b[1]; b[1] = b[2]; b[2] = t; }
+static void sw16(u8 *b) { u8 t = b[0]; b[0] = b[1]; b[1] = t; }
+#else
+static void sw32(u8 *b) { (void)b; }
+static void sw16(u8 *b) { (void)b; }
+#endif
+static void wire_hello(MsgHello *m) { sw32((u8 *)m + offsetof(MsgHello, build)); }
+static void wire_state(MsgState *m) { u8 *b = (u8 *)m; sw32(b + offsetof(MsgState, x)); sw32(b + offsetof(MsgState, y)); sw16(b + offsetof(MsgState, vx)); sw16(b + offsetof(MsgState, vy)); }
+static void wire_evt(MsgEvt *m) { u8 *b = (u8 *)m; sw16(b + offsetof(MsgEvt, a)); sw16(b + offsetof(MsgEvt, b)); }
+
 static int coop_lvl_id(void) { return coopInLevel ? L.world * 4 + L.idx : 255; }
 static int coop_peer_here(void) { return coopPeerAlive && PR.lvl == coop_lvl_id() && coopInLevel; }
 
@@ -49,6 +62,7 @@ static int coop_peer_here(void) { return coopPeerAlive && PR.lvl == coop_lvl_id(
 static void coop_send_evt(u8 type, int a, int b) {
     if (!coopMode) return;
     MsgEvt m = {type, (u8)coop_lvl_id(), (short)a, (short)b};
+    wire_evt(&m);
     net_publish(&coopNet, &m, sizeof m);
 }
 static void coop_evt_break(int tx, int ty) { coop_send_evt('B', tx, ty); }
@@ -56,6 +70,7 @@ static void coop_evt_doors(int x0, int x1) { coop_send_evt('D', x0, x1); }
 static void coop_evt_kill(int idx) { coop_send_evt('K', idx, 0); }
 static void coop_send_hello(void) {
     MsgHello m = {'H', PQ_BUILD, (u8)coopHost, (u8)coop_lvl_id(), (u8)coopInLevel};
+    wire_hello(&m);
     net_publish(&coopNet, &m, sizeof m);
 }
 static void coop_send_state(void) {
@@ -65,6 +80,7 @@ static void coop_send_state(void) {
     m.vx = (short)(P.vx * 100); m.vy = (short)(P.vy * 100); m.dir = (signed char)P.dir; m.anim = (u8)P.anim;
     m.flags = (u8)((P.dead ? PF_DEAD : 0) | (coopAtExitNow ? PF_EXIT : 0) | (P.shiftT > 0 ? PF_SHIFT : 0) | (P.onground ? PF_GROUND : 0));
     m.hp = (u8)imax(0, P.hp); m.dashMode = (u8)P.dashMode; m.dashT = (u8)imax(0, P.dashT); m.attackT = (u8)imax(0, P.attackT);
+    wire_state(&m);
     net_publish(&coopNet, &m, sizeof m);
 }
 
@@ -76,7 +92,7 @@ static void coop_on_msg(const u8 *d, int n) {
     switch (d[0]) {
     case 'H': {
         if (n < (int)sizeof(MsgHello)) return;
-        MsgHello m; memcpy(&m, d, sizeof m);
+        MsgHello m; memcpy(&m, d, sizeof m); wire_hello(&m);
         coopPeerBuild = m.build; coopPeerSeen = 1;
         if (m.build != PQ_BUILD) return;
         if (!coopPeerAlive) { coopPeerAlive = 1; sfx(SFX_SECRET); toast("Je maatje is er!"); }
@@ -84,7 +100,7 @@ static void coop_on_msg(const u8 *d, int n) {
         break; }
     case 'S': {
         if (n < (int)sizeof(MsgState) || coopPeerBuild != PQ_BUILD) return;
-        MsgState m; memcpy(&m, d, sizeof m);
+        MsgState m; memcpy(&m, d, sizeof m); wire_state(&m);
         int jump = PR.lvl != m.lvl || fabsf(PR.x - m.x) > 160 || fabsf(PR.y - m.y) > 160;
         PR.lvl = m.lvl; PR.x = m.x; PR.y = m.y; PR.vx = m.vx / 100.f; PR.vy = m.vy / 100.f;
         PR.dir = m.dir; PR.anim = m.anim; PR.flags = m.flags; PR.hp = m.hp; PR.dashMode = m.dashMode; PR.dashT = m.dashT; PR.attackT = m.attackT;
@@ -93,7 +109,7 @@ static void coop_on_msg(const u8 *d, int n) {
         break; }
     case 'B': case 'D': case 'K': {
         if (n < (int)sizeof(MsgEvt) || !coopInLevel) return;
-        MsgEvt m; memcpy(&m, d, sizeof m);
+        MsgEvt m; memcpy(&m, d, sizeof m); wire_evt(&m);
         if (m.lvl != coop_lvl_id()) return;
         netApplying = 1;
         if (m.type == 'B') { if (tile_at(m.a, m.b) == T_BREAK || tile_at(m.a, m.b) == T_BURN || tile_at(m.a, m.b) == T_VOID) break_tile(m.a, m.b); }

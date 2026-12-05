@@ -132,7 +132,7 @@ static void on_player_respawn(void) {
 static void level_clear(void) {
     state = ST_CLEAR; clearT = 0; sfx(SFX_CLEAR); music_play(TR_SILENT);
     lastRank = -1; lastPB = TM.lv[L.world][L.idx][0];
-    if (!simMute && !testMode && !botUsed && !coopMode) { lastRank = times_insert(TM.lv[L.world][L.idx], levelFrames); if (lastRank >= 0) times_write(); }
+    if (!simMute && !testMode && !botUsed && !coopMode) { lastRank = times_insert(TM.lv[L.world][L.idx], levelFrames); if (lastRank >= 0) times_write(); board_submit(L.world * 5 + L.idx, levelFrames); }
 }
 static void finalize_clear(void) {
     int w = L.world, l = L.idx;
@@ -180,6 +180,7 @@ static void dialog_after(int after) {
     case AF_FINALE:
         SD.done[7][4] = 1; SD.worldsCleared = 8; SD.finished = 1; SD.coins += levelCoins; SD.totalCoins += levelCoins; SD.cpW = -1;
         if (!SD.flags[11] && !testMode && !simMute && times_insert(TM.full, SD.playFrames) >= 0) { times_write(); toast("Nieuwe speedrun-tijd voor het hele spel!"); }
+        if (!SD.flags[11] && !testMode && !simMute) board_submit(BOARD_FULL, SD.playFrames);
         save_write();
         state = ST_ENDING; slideIdx = 0; slideChars = 0; slideT = 0;
         music_play(TR_END);
@@ -242,10 +243,12 @@ static void menu_nav(int *sel, int n) {
 static void coop_hud(void);
 #include "net.c"
 #include "coop.c"
+#include "board.c"
 static void apply_video(void);
 static void update(void) {
     gframe++;
     coop_pump();
+    board_pump();
     switch (state) {
     case ST_COOP: coop_lobby_update(); break;
     case ST_TITLE: {
@@ -270,6 +273,8 @@ static void update(void) {
         }
         break; }
     case ST_TIMES:
+        if (boardEditing) { board_edit_update(); break; }
+        if (PRESSED(K_DASH)) { board_edit_start(); sfx(SFX_SELECT); break; }
         if (PRESSED(K_LEFT)) { timesPage = (timesPage + 8) % 9; sfx(SFX_MOVE); }
         if (PRESSED(K_RIGHT)) { timesPage = (timesPage + 1) % 9; sfx(SFX_MOVE); }
         if ((PRESSED(K_BACK) || PRESSED(K_CONFIRM) || PRESSED(K_PAUSE))) { state = ST_TITLE; sfx(SFX_SELECT); }
@@ -413,11 +418,20 @@ static void draw(void) {
         draw_text_big_c(SW / 2, 18, "SPEEDRUN TIJDEN", C(0xfff0a0), C(0x1a0a2a), 2);
         char s[160], tb[5][24];
         if (timesPage == 0) {
-            draw_text_c(SW / 2, 42, "<  Hele spel (speeltijd in levels)  >", C(0xa8f0ff));
+            draw_text_c(SW / 2, 40, "<  Hele spel (speeltijd in levels)  >", C(0xa8f0ff));
+            draw_text_sh(40, 54, "Jouw top 5", C(0xa8f0ff));
             for (int r = 0; r < 5; r++) {
                 if (TM.full[r]) fmt_time(tb[0], 24, TM.full[r]); else snprintf(tb[0], 24, "--");
                 snprintf(s, sizeof s, "%d.  %s", r + 1, tb[0]);
-                draw_text_c(SW / 2, 64 + r * 16, s, r == 0 && TM.full[0] ? C(0xffe27a) : C(0xe0d8f8));
+                draw_text_sh(40, 66 + r * 12, s, r == 0 && TM.full[0] ? C(0xffe27a) : C(0xe0d8f8));
+            }
+            draw_text_sh(190, 54, "Wereld top 10", C(0xffd060));
+            const Board *b = &boards[40];
+            if (!b->n) draw_text_sh(190, 66, boardKnown[40] ? "nog niemand" : "laden...", C(0x8a80a8));
+            for (int r = 0; r < b->n; r++) {
+                fmt_time(tb[0], 24, b->e[r].frames);
+                snprintf(s, sizeof s, "%2d. %-10s %s", r + 1, b->e[r].name, tb[0]);
+                draw_text_sh(190, 66 + r * 11, s, !strcmp(b->e[r].name, BSV.name) ? C(0x8af07a) : r == 0 ? C(0xffe27a) : C(0xe0d8f8));
             }
         } else {
             int w = timesPage - 1;
@@ -425,12 +439,23 @@ static void draw(void) {
             for (int l = 0; l < 5; l++) {
                 int y = 58 + l * 26;
                 snprintf(s, sizeof s, "%d-%d %s", w + 1, l + 1, LEVEL_NAMES[w][l]); draw_text_sh(30, y, s, C(0xfff6e0));
+                const Board *b = &boards[w * 5 + l];
+                if (b->n) { fmt_time(tb[3], 24, b->e[0].frames); snprintf(s, sizeof s, "WR %s %s", tb[3], b->e[0].name); }
+                else snprintf(s, sizeof s, "WR %s", boardKnown[w * 5 + l] ? "--" : "...");
+                draw_text_sh(SW - 30 - text_w(s), y, s, b->n && !strcmp(b->e[0].name, BSV.name) ? C(0x8af07a) : C(0xffd060));
                 for (int r = 0; r < 3; r++) { if (TM.lv[w][l][r]) fmt_time(tb[r], 24, TM.lv[w][l][r]); else snprintf(tb[r], 24, "--"); }
                 snprintf(s, sizeof s, "1. %-10s 2. %-10s 3. %s", tb[0], tb[1], tb[2]);
                 draw_text_sh(42, y + 11, s, TM.lv[w][l][0] ? C(0xffe27a) : C(0x8a80a8));
             }
         }
-        draw_text_c(SW / 2, SH - 22, "[Links/Rechts] wisselen   [Esc] terug   - met Lumi's hulp telt niet", C(0x9a90b8));
+        {
+            int st = board_status();
+            if (!BSV.name[0]) snprintf(s, sizeof s, "Kies een naam om online mee te doen: [N] / [Y] / DASH");
+            else snprintf(s, sizeof s, "%s als %s   [N] / [Y] naam wijzigen", st == 2 ? "Online" : st == 1 ? "Verbinden..." : "Offline", BSV.name);
+            draw_text_c(SW / 2, SH - 32, s, st == 2 ? C(0x8af07a) : C(0xc8a0a0));
+        }
+        draw_text_c(SW / 2, SH - 21, "[Links/Rechts] wisselen   [Esc] terug   - met Lumi's hulp telt niet", C(0x9a90b8));
+        if (boardEditing) board_edit_draw();
         break; }
     case ST_CONFIRM: {
         if (confirmKind == 0) draw_title(); else draw_settings();
@@ -550,7 +575,7 @@ static void poll_input(void) {
         kdown[K_LEFT] |= ax < -14000 || GB(DPAD_LEFT); kdown[K_RIGHT] |= ax > 14000 || GB(DPAD_RIGHT);
         kdown[K_UP] |= ay < -16000 || GB(DPAD_UP); kdown[K_DOWN] |= ay > 16000 || GB(DPAD_DOWN);
         kdown[K_JUMP] |= GB(A); kdown[K_CONFIRM] |= GB(A); kdown[K_ATTACK] |= GB(X); kdown[K_POWER] |= GB(B) && state == ST_PLAY; kdown[K_BACK] |= GB(B) && state != ST_PLAY;
-        kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START); kdown[K_TELE] |= GB(BACK);
+        kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START); kdown[K_TELE] |= GB(BACK); gpad[K_PAUSE] |= GB(START);
         #undef GB
         gpad[K_LEFT] |= ax < -14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
         gpad[K_RIGHT] |= ax > 14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
@@ -777,6 +802,33 @@ static int run_autotest(void) {
         net_close(&a); net_close(&b);
         if (!ok) fails++;
     }
+    fprintf(f, "\nWorld-record boards: ");
+    {
+        Board b; memset(&b, 0, sizeof b);
+        const char *txt = "PQWR1\n900 BEA\n700 ANN\n800 BEA\nxx bad\n650 bad!name\n";
+        board_parse(&b, (const u8 *)txt, (int)strlen(txt));
+        int ok = b.n == 2 && b.e[0].frames == 700 && !strcmp(b.e[1].name, "BEA");
+        ok &= board_merge(&b, "CAS", 750) && b.n == 3 && !strcmp(b.e[1].name, "CAS");
+        ok &= !board_merge(&b, "CAS", 760) && board_merge(&b, "BEA", 600) && !strcmp(b.e[0].name, "BEA") && b.n == 3;
+        for (int i = 0; i < 12; i++) { char nm[12]; snprintf(nm, sizeof nm, "P%d", i); board_merge(&b, nm, 1000 + i); }
+        ok &= b.n == 10 && b.e[9].frames == 1006;
+        fprintf(f, "parse/merge %s", ok ? "OK" : "FAIL"); if (!ok) fails++;
+        static NetConn a, c;
+        char topic[64]; snprintf(topic, sizeof topic, "pixelquest-wr/test/T%08x", (unsigned)rnd());
+        net_open(&a, "pixelquest-wr/test/none", "x", NULL);
+        Uint32 t0 = SDL_GetTicks(); int sent = 0; boardTestGot = 0;
+        while (SDL_GetTicks() - t0 < 20000 && !boardTestGot) {
+            net_pump(&a); if (c.st) net_pump(&c);
+            if (a.st == NC_READY && !sent) { net_publish_to(&a, topic, "PQWR1\n1234 TEST\n", 16, 1); sent = SDL_GetTicks(); }
+            if (sent && !c.st && SDL_GetTicks() - sent > 1000) { net_open(&c, topic, "x", NULL); c.ontopic = board_test_rx; }
+            if (a.st == NC_ERROR || c.st == NC_ERROR) break;
+            SDL_Delay(20);
+        }
+        fprintf(f, ", retained round trip %s after %u ms\n", boardTestGot ? "OK" : "FAIL", SDL_GetTicks() - t0);
+        if (!boardTestGot) fails++;
+        if (a.st == NC_READY) { net_publish_to(&a, topic, "", 0, 1); for (int i = 0; i < 10; i++) { net_pump(&a); SDL_Delay(20); } }
+        net_close(&a); net_close(&c);
+    }
     fprintf(f, "\nSave/load roundtrip: ");
     {
         SaveData a = SD; a.coins = 1234; a.powers[3] = 1;
@@ -848,6 +900,10 @@ static void frame(void) {
         if (e.type == SDL_QUIT) running = 0;
         if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode < SDL_NUM_SCANCODES) keyLatch[e.key.keysym.scancode] = 1;
         if (e.type == SDL_KEYDOWN && state == ST_COOP) coop_key(e.key.keysym.scancode);
+        if (e.type == SDL_KEYDOWN && state == ST_TIMES) {
+            if (boardEditing) board_key(e.key.keysym.scancode);
+            else if (e.key.keysym.scancode == SDL_SCANCODE_N) board_edit_start();
+        }
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
         if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i] && SDL_IsGameController(i)) { pads[i] = SDL_GameControllerOpen(i); if (pads[i]) toast("Controller verbonden!"); } }
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) { for (int p = 0; p < 4; p++) if (pads[p] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[p])) == e.cdevice.which) { SDL_GameControllerClose(pads[p]); pads[p] = NULL; } }
@@ -929,16 +985,19 @@ int main(int argc, char **argv) {
     snprintf(setPath, sizeof setPath, "pixelquest_settings");
     snprintf(timesPath, sizeof timesPath, "pixelquest_times");
     snprintf(coopPath, sizeof coopPath, "pixelquest_coop");
+    snprintf(boardPath, sizeof boardPath, "pixelquest_board");
 #else
     char *pref = SDL_GetPrefPath("PixelQuest", "EightPowers");
     snprintf(savePath, sizeof savePath, "%ssave.dat", pref ? pref : "");
     snprintf(setPath, sizeof setPath, "%ssettings.dat", pref ? pref : "");
     snprintf(timesPath, sizeof timesPath, "%stimes.dat", pref ? pref : "");
     snprintf(coopPath, sizeof coopPath, "%scoop.dat", pref ? pref : "");
+    snprintf(boardPath, sizeof boardPath, "%sboard.dat", pref ? pref : "");
     if (pref) SDL_free(pref);
 #endif
     settings_read();
     times_read();
+    board_init();
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     win = SDL_CreateWindow("Pixel Quest: The Eight Powers", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SW * ST.scale, SH * ST.scale, SDL_WINDOW_RESIZABLE | (ST.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }

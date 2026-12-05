@@ -73,6 +73,8 @@ static void draw_hud(void) {
         snprintf(s, sizeof s, "totaal %d:%02d:%02d", ts / 3600, (ts / 60) % 60, ts % 60); draw_text_sh(SW - 6 - text_w(s), 26, s, C(0x9a90b8));
         int pb = TM.lv[L.world][L.idx][0];
         if (pb) { int ps = pb / 60; snprintf(s, sizeof s, "record %d:%02d.%02d", ps / 60, ps % 60, (pb % 60) * 100 / 60); draw_text_sh(SW - 6 - text_w(s), 36, s, levelFrames < pb ? C(0x8af07a) : C(0xe8707a)); }
+        const Board *wb = &boards[L.world * 5 + L.idx];
+        if (!coopMode && wb->n) { int wr = wb->e[0].frames, ws = wr / 60; snprintf(s, sizeof s, "WR %d:%02d.%02d %s", ws / 60, ws % 60, (wr % 60) * 100 / 60, wb->e[0].name); draw_text_sh(SW - 6 - text_w(s), pb ? 46 : 36, s, levelFrames < wr ? C(0xffd060) : C(0x9a90b8)); }
     }
     /* power bar */
     int bx = 6, by = SH - 22;

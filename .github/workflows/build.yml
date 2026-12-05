@@ -54,6 +54,81 @@ jobs:
         run: |
           cd dist && zip -r ../PixelQuest-Windows.zip . && cd ..
           gh release create "build-${{ github.run_number }}" PixelQuest-Windows.zip PixelQuest.exe --repo "${{ github.repository }}" --title "Pixel Quest build ${{ github.run_number }}" --notes "Automatische Windows-build van Pixel Quest: The Eight Powers."
+  xbox360-xex:
+    name: Xbox 360 (.xex via xsdk)
+    runs-on: ubuntu-24.04
+    needs: windows-exe
+    env:
+      XSDK_REF: 9e6de98f6b5d737bce0fecd2864edae94bdd2637
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 zip > /dev/null
+      - name: xsdk (MIT, no Microsoft code)
+        run: |
+          git clone -q https://github.com/xenosworks/xsdk.git $HOME/xsdk
+          git -C $HOME/xsdk checkout -q $XSDK_REF
+      - name: Toolchain from cache
+        id: tc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/xsdk-gcc
+          key: xsdk-gcc-${{ env.XSDK_REF }}
+      - name: Build toolchain (GCC for powerpc-xsdk-elf, first time only)
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: |
+          cd $HOME/xsdk
+          PREFIX=$HOME/xsdk-gcc WORK=$HOME/xsdk-gcc-work JOBS=$(nproc) bash tools/toolchain/build.sh || (tail -60 $HOME/xsdk-gcc-work/logs/* ; exit 1)
+          rm -rf $HOME/xsdk-gcc-work
+      - name: Save toolchain (even if the game does not build yet)
+        if: steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/xsdk-gcc
+          key: xsdk-gcc-${{ env.XSDK_REF }}
+      - name: libxsdk
+        run: make -C $HOME/xsdk -j$(nproc) build/libxsdk.a TOOLCHAIN=$HOME/xsdk-gcc/bin/powerpc-xsdk-elf-
+      - name: Compile default.xex
+        run: |
+          make -f src/xenon/Makefile.xsdk -j$(nproc) XSDK=$HOME/xsdk XSDK_GCC=$HOME/xsdk-gcc BUILD_NO=${{ github.run_number }} 2>&1 | grep -E -B2 -A8 "error|undefined" | head -150 || true
+          ls -l src/xenon/default.xex
+      - name: Package
+        run: |
+          P=PixelQuest-Xbox360
+          mkdir -p $P/PixelQuest
+          cp src/xenon/default.xex $P/PixelQuest/default.xex
+          cat > $P/LEESMIJ.txt <<'TXT'
+          Pixel Quest: The Eight Powers - Xbox 360 (default.xex, voor een gemodde console: RGH of JTAG)
+          ==============================================================================================
+          Kopieer de map PixelQuest (met default.xex erin) naar de console, bijvoorbeeld naar
+          Hdd1:\Games\PixelQuest via FTP, of naar een USB-stick. Start default.xex vanuit Aurora,
+          FreeStyle Dash, XeXMenu of het dashboard. Saves komen in de map save naast default.xex.
+          Het logboek staat naast default.xex (een .log-bestand).
+
+          Besturing: linkerstick of D-pad lopen, A springen, X zwaard, B kracht, RB of Y dash,
+          LB / RT vorige / volgende kracht, LT + RT Aether Nova, Start pauze, Back naar je maatje (Samen spelen).
+
+          Online: "Samen spelen" en de wereldrecords werken als de console internet heeft, met dezelfde
+          build als de website en de pc-versie.
+
+          Gemaakt met xsdk (github.com/xenosworks/xsdk, MIT): geen Microsoft-code. Niet ondertekend, dus
+          alleen voor een gemodde console.
+          TXT
+          sed -i 's/^          //' $P/LEESMIJ.txt
+          cp $HOME/xsdk/LICENSE $P/LICENSE-xsdk.txt
+          cp $HOME/xsdk/THIRD_PARTY_NOTICES.md $P/THIRD_PARTY_NOTICES-xsdk.md 2>/dev/null || true
+          zip -qr $P.zip $P && ls -l $P.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelQuest-Xbox360
+          path: PixelQuest-Xbox360.zip
+      - name: Add to the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "build-${{ github.run_number }}" PixelQuest-Xbox360.zip --repo "${{ github.repository }}" --clobber
   web:
     runs-on: ubuntu-24.04
     steps:

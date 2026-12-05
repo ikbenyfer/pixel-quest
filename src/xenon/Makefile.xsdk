@@ -1,0 +1,36 @@
+# Xbox 360 as default.xex (xsdk, github.com/xenosworks/xsdk, MIT, no Microsoft code).
+# Runs under the Xbox kernel on an RGH/JTAG console, started from Aurora, FreeStyle Dash or XeXMenu.
+#   make -f src/xenon/Makefile.xsdk XSDK=<xsdk folder, after 'make build/libxsdk.a'> XSDK_GCC=<toolchain> BUILD_NO=<n>
+XSDK ?= $(HOME)/xsdk
+XSDK_GCC ?= $(HOME)/xsdk-gcc
+BUILD_NO ?= 0
+TC := $(XSDK_GCC)/bin/powerpc-xsdk-elf-
+CC := $(TC)gcc
+
+OUT := src/xenon/build
+SRC := src/main.c src/net_sock.c src/xenon/sdl_xsdk.c
+OBJ := $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
+
+CFLAGS := -mcpu=cell -fno-pic -std=gnu17 -O2 -ffast-math -g0 -Wall -Wno-unused-parameter -Wno-unused-function \
+	-Wno-unused-variable -Wno-unused-but-set-variable -Wno-misleading-indentation -Wno-address-of-packed-member \
+	-DPQ_XENON -DPQ_BUILD=$(BUILD_NO) -Isrc/xenon -Isrc -I$(XSDK)/include -MMD -MP
+LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
+LIBS := -Wl,--start-group $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
+
+all: src/xenon/default.xex
+
+src/xenon/default.xex: $(OUT)/PixelQuest.elf
+	python3 $(XSDK)/tools/elf2xex.py --title-id 0x50515831 --title-name "Pixel Quest: The Eight Powers" \
+		--version 1.1.$(BUILD_NO).0 --stack-size 0x400000 $< $@
+
+$(OUT)/PixelQuest.elf: $(OBJ)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@ $(LIBS)
+
+$(OUT)/%.o: src/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -rf $(OUT) src/xenon/default.xex
+
+-include $(OBJ:.o=.d)

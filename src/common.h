@@ -156,6 +156,10 @@ typedef struct { int music, sfx, shake, fullscreen, scale, timer; } Settings;
 /* speedrun leaderboard (local, per computer / browser). Runs where Lumi helped don't count. */
 typedef struct { int magic; int lv[8][5][5]; int full[5]; } Times;
 static Times TM;
+typedef struct { int frames; char name[12]; } BoardLine;
+typedef struct { int n; BoardLine e[10]; } Board;
+static Board boards[41];
+static unsigned char boardKnown[41];
 /* ---------- online co-op (net.c, coop.c) ---------- */
 static int coopMode, coopAssume, netApplying, coopAtExitNow;
 static u8 coopOpen[64];

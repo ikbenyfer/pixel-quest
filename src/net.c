@@ -68,12 +68,14 @@ static void tp_close(int h) { ns_close(h); }
 /* ---------- MQTT ---------- */
 enum { NC_OFF, NC_CONNECTING, NC_WAITACK, NC_READY, NC_ERROR };
 typedef void (*NetMsgFn)(const u8 *data, int n);
+typedef void (*NetTopicFn)(const char *topic, const u8 *data, int n);
 typedef struct {
     int h, st;
     Uint32 t0, lastTx;
     u8 rx[16384]; int rxN;
     char sub[64], pub[64], cid[32];
     NetMsgFn onmsg;
+    NetTopicFn ontopic;
     char err[80];
 } NetConn;
 
@@ -109,6 +111,14 @@ static int net_publish(NetConn *c, const void *data, int n) {
     memcpy(b + k, data, n);
     return mq_packet(c, 0x30, b, k + n);
 }
+/* publish to any topic; retain = the server keeps it for everyone who subscribes later */
+static int net_publish_to(NetConn *c, const char *topic, const void *data, int n, int retain) {
+    if (c->st != NC_READY) return 0;
+    u8 b[1100]; int k = mq_put_str(b, topic);
+    if (k + n > (int)sizeof b) return 0;
+    memcpy(b + k, data, n);
+    return mq_packet(c, retain ? 0x31 : 0x30, b, k + n);
+}
 static void net_handle(NetConn *c, u8 type, const u8 *p, int n) {
     switch (type >> 4) {
     case 2: /* CONNACK */
@@ -123,6 +133,7 @@ static void net_handle(NetConn *c, u8 type, const u8 *p, int n) {
         int tl = (p[0] << 8) | p[1];
         int off = 2 + tl + (((type >> 1) & 3) ? 2 : 0);
         if (off <= n && c->onmsg) c->onmsg(p + off, n - off);
+        if (off <= n && c->ontopic && tl < 120) { char t[128]; memcpy(t, p + 2, tl); t[tl] = 0; c->ontopic(t, p + off, n - off); }
         break; }
     default: break; /* SUBACK, PINGRESP */
     }
@@ -144,7 +155,7 @@ static void net_pump(NetConn *c) {
     }
     if (c->st == NC_WAITACK && now - c->t0 > 12000) { c->st = NC_ERROR; snprintf(c->err, sizeof c->err, "Server reageert niet"); return; }
     for (;;) {
-        if (c->rxN >= (int)sizeof c->rx) c->rxN = 0;   /* garbage: drop */
+        if (c->rxN >= (int)sizeof c->rx) break;   /* full: parse first, read the rest next frame */
         int r = tp_recv(c->h, c->rx + c->rxN, (int)sizeof c->rx - c->rxN);
         if (r < 0) { c->st = NC_ERROR; snprintf(c->err, sizeof c->err, "Verbinding verbroken"); return; }
         if (r == 0) break;
@@ -160,5 +171,6 @@ static void net_pump(NetConn *c) {
         pos += k + len;
     }
     if (pos) { memmove(c->rx, c->rx + pos, c->rxN - pos); c->rxN -= pos; }
+    else if (c->rxN >= (int)sizeof c->rx) c->rxN = 0;   /* one packet bigger than the buffer: drop it */
     if (c->st == NC_READY && now - c->lastTx > 25000) { u8 b[1]; mq_packet(c, 0xC0, b, 0); }
 }
