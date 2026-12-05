@@ -468,7 +468,7 @@ static void gen_level(int w, int idx) {
     if (w == 1) { L.slippery = 1; L.cold = 1; L.blizzard = idx == 2; }
     if (w == 4) L.flood = (int[]){15, 12, 5, 10}[imin(idx, 3)];
     if (idx == 4 && !coopMode) { gen_boss_arena(); return; }
-    int len = (int[]){150, 190, 215, 230}[idx] + w * 6;
+    int len = (int[]){150, 190, 215, 230}[imin(idx, 3)] + w * 6;
     if (coopMode) len += 60;
     gx = 0; gy = 13;
     seg_flat(8, 0);

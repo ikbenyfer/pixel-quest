@@ -7,7 +7,19 @@ Een 2D pixel-art platformer in C. Kael en zijn lichtgeest Lumi reizen door acht 
 1. Download `PixelQuest.exe` (of `PixelQuest-Windows.zip`) bij **Releases** van deze repository.
 2. Dubbelklik `PixelQuest.exe`. Je hoeft niets te installeren, alles zit in de exe en het verhaal werkt volledig offline (alleen "Samen spelen" heeft internet nodig).
 
-Xbox 360 (gemodde console, RGH/JTAG): download `PixelQuest-Xbox360.zip` bij Releases, kopieer de map `PixelQuest` met `default.xex` naar de console en start hem vanuit Aurora, FreeStyle Dash of XeXMenu. Gemaakt met [xsdk](https://github.com/xenosworks/xsdk) (MIT), zonder Microsoft-code.
+Andere platformen (allemaal bij Releases, elke build opnieuw):
+
+| Platform | Bestand | Installeren |
+|---|---|---|
+| Windows | `PixelQuest.exe` | dubbelklikken |
+| Linux (x64) | `PixelQuest-Linux.tar.gz` | uitpakken, `./pixelquest` (eenmalig `sudo apt install libsdl2-2.0-0`) |
+| Android (telefoon/tablet) | `PixelQuest-Android.apk` | APK openen en installeren; knoppen op het scherm |
+| Meta Quest (flatscreen) | `PixelQuest-Quest.apk` | sideloaden met SideQuest; speelt als gewoon venster, het fijnst met een Bluetooth-controller |
+| Nintendo Switch (homebrew) | `PixelQuest.nro` | in `/switch/` op de SD-kaart, starten via het Homebrew Menu |
+| Xbox 360 (RGH/JTAG) | `PixelQuest-Xbox360.zip` | map `PixelQuest` met `default.xex` naar de console, starten vanuit Aurora/FreeStyle/XeXMenu |
+| iPad (iOS 9+, jailbreak) | `PixelQuest-iPad.ipa` | installeren met AppSync (bijv. via Filza) |
+
+De Xbox 360-versie is gemaakt met [xsdk](https://github.com/xenosworks/xsdk) (MIT), zonder Microsoft-code. Online samen spelen en de wereldranglijst werken op elk platform met internet, met dezelfde build.
 
 Of speel in de browser, ook op je telefoon of tablet: https://ikbenyfer.github.io/pixel-quest/
 
