@@ -21,6 +21,7 @@ static void boss_update(void);
 #include "boss.c"
 #include "story.c"
 #include "ui.c"
+#include "touch.c"
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -576,6 +577,9 @@ static void poll_input(void) {
         kdown[K_UP] |= ay < -16000 || GB(DPAD_UP); kdown[K_DOWN] |= ay > 16000 || GB(DPAD_DOWN);
         kdown[K_JUMP] |= GB(A); kdown[K_CONFIRM] |= GB(A); kdown[K_ATTACK] |= GB(X); kdown[K_POWER] |= GB(B) && state == ST_PLAY; kdown[K_BACK] |= GB(B) && state != ST_PLAY;
         kdown[K_DASH] |= GB(RIGHTSHOULDER) || GB(Y); kdown[K_PREV] |= GB(LEFTSHOULDER); kdown[K_NEXT] |= rt && !lt; kdown[K_NOVA] |= lt && rt; kdown[K_PAUSE] |= GB(START); kdown[K_TELE] |= GB(BACK); gpad[K_PAUSE] |= GB(START);
+#ifdef PQ_NATIVE_TOUCH
+        if (GB(A) || GB(B) || GB(X) || GB(Y) || GB(START) || ax < -14000 || ax > 14000) padLastT = SDL_GetTicks();
+#endif
         #undef GB
         gpad[K_LEFT] |= ax < -14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
         gpad[K_RIGHT] |= ax > 14000 || SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
@@ -584,6 +588,12 @@ static void poll_input(void) {
         gpad[K_CONFIRM] |= SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_A);
         gpad[K_BACK] |= SDL_GameControllerGetButton(g, SDL_CONTROLLER_BUTTON_B);
     }
+#ifdef __ANDROID__
+    kdown[K_PAUSE] |= KK(AC_BACK);   /* the Android back button */
+#endif
+#ifdef PQ_NATIVE_TOUCH
+    touchMask = touch_mask();
+#endif
     /* touch screen buttons (browser on a phone or tablet) */
     if (touchMask) {
         touchUsed = 1;
@@ -907,6 +917,19 @@ static void frame(void) {
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)))) { ST.fullscreen ^= 1; apply_video(); settings_write(); }
         if (e.type == SDL_CONTROLLERDEVICEADDED) { int i = e.cdevice.which; if (i >= 0 && i < 4 && !pads[i] && SDL_IsGameController(i)) { pads[i] = SDL_GameControllerOpen(i); if (pads[i]) toast("Controller verbonden!"); } }
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) { for (int p = 0; p < 4; p++) if (pads[p] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pads[p])) == e.cdevice.which) { SDL_GameControllerClose(pads[p]); pads[p] = NULL; } }
+#ifdef PQ_NATIVE_TOUCH
+        if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
+            float gx, gy;
+#ifdef PQ_IOS
+            gx = e.tfinger.x * SW; gy = e.tfinger.y * SH;   /* already relative to the picture */
+#else
+            int ow = SW, oh = SH; SDL_GetRendererOutputSize(ren, &ow, &oh);
+            float sc = fminf((float)ow / SW, (float)oh / SH), offx = (ow - SW * sc) / 2, offy = (oh - SH * sc) / 2;
+            gx = (e.tfinger.x * ow - offx) / sc; gy = (e.tfinger.y * oh - offy) / sc;
+#endif
+            touch_finger((long long)e.tfinger.fingerId, gx, gy, e.type != SDL_FINGERUP);
+        }
+#endif
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && state == ST_PLAY) { state = ST_PAUSE; pauseSel = 0; invOpen = 0; }
     }
     const double step = 1.0 / 60.0;
@@ -919,6 +942,7 @@ static void frame(void) {
     if (!steps) { SDL_Delay(1); return; }
 #endif
     draw();
+    touch_draw();
     SDL_UpdateTexture(tex, NULL, fb, SW * 4);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
@@ -926,6 +950,10 @@ static void frame(void) {
     SDL_RenderPresent(ren);
 }
 
+#ifdef PQ_IOS
+int pq_main(int argc, char **argv);
+#define main pq_main
+#endif
 int main(int argc, char **argv) {
     int autotest = 0, shots = 0;
     for (int i = 1; i < argc; i++) {
@@ -1004,8 +1032,8 @@ int main(int argc, char **argv) {
     ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     SDL_RenderSetLogicalSize(ren, SW, SH);
-#ifdef __EMSCRIPTEN__
-    SDL_RenderSetIntegerScale(ren, SDL_FALSE); /* fill the browser window, no black borders */
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__SWITCH__)
+    SDL_RenderSetIntegerScale(ren, SDL_FALSE); /* fill the screen, no black borders */
 #else
     SDL_RenderSetIntegerScale(ren, SDL_TRUE);
 #endif

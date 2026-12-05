@@ -1,5 +1,5 @@
 /* The SDL stand-in for the Xbox 360 (see SDL.h). Built only by xenon/Makefile.xsdk. */
-#include "SDL.h"
+#include "../shim/SDL.h"
 #include <stdio.h>
 #include <time.h>
 #include <pthread.h>

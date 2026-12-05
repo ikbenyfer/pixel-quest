@@ -26,6 +26,9 @@ static int sock_wouldblock(void) { return errno == EWOULDBLOCK || errno == EAGAI
 #endif
 #include <stdio.h>
 #include <string.h>
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 
 #define NS_MAX 4
 static sock_t ns_s[NS_MAX];
@@ -36,6 +39,9 @@ static void ns_init(void) {
     ns_init_done = 1;
 #ifdef _WIN32
     WSADATA w; WSAStartup(MAKEWORD(2, 2), &w);
+#endif
+#ifdef __SWITCH__
+    socketInitializeDefault();
 #endif
 }
 

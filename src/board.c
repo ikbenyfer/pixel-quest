@@ -127,7 +127,7 @@ static void board_pump(void) {
     if (boardNet.st == NC_READY && !boardReadyAt) boardReadyAt = now;
     /* boards nobody has made yet never arrive: after a few seconds start them ourselves */
     if (boardReadyAt && now - boardReadyAt > 4000 && boardReadyAt != 1) {
-        for (int s = 0; s < BOARD_SLOTS; s++) if (!boardKnown[s] && BSV.mine[s]) { boardKnown[s] = 1; board_sync_slot(s); }
+        for (int s = 0; s < BOARD_SLOTS; s++) if (!boardKnown[s]) { boardKnown[s] = 1; board_sync_slot(s); }   /* no record yet */
         boardReadyAt = 1;
     }
 }
@@ -187,7 +187,7 @@ static void board_edit_update(void) {
 }
 static void board_edit_draw(void) {
     dim_screen(150);
-    panel(SW / 2 - 140, 54, 280, 104, C(0x161028), C(0xffd060), C(0xffffff));
+    panel(SW / 2 - 176, 54, 352, 104, C(0x161028), C(0xffd060), C(0xffffff));
     draw_text_c(SW / 2, 62, "Jouw naam op de wereldranglijst", C(0xfff0a0));
     char s[40];
     snprintf(s, sizeof s, "%s%c", boardTyped, (gframe / 15) % 2 && strlen(boardTyped) < 10 ? '_' : ' ');

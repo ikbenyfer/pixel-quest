@@ -1,4 +1,5 @@
-/* A tiny stand-in for SDL2 on the Xbox 360 (xsdk, github.com/xenosworks/xsdk, MIT).
+/* A tiny stand-in for SDL2, used on the Xbox 360 (xsdk, github.com/xenosworks/xsdk, MIT, src/xenon/sdl_xsdk.c)
+   and on the iPad (UIKit, src/ios/sdl_ios.m).
    Only what Pixel Quest uses: one 384x216 picture scaled to the TV, the Xbox 360 controllers,
    a 48 kHz stereo sound callback, a clock and a save folder next to default.xex.
    The game code stays the same; src/xenon/sdl_xsdk.c does the work. */
@@ -48,13 +49,16 @@ typedef enum {
 const Uint8 *SDL_GetKeyboardState(int *numkeys);
 
 /* ---- events ---- */
-enum { SDL_QUIT = 0x100, SDL_WINDOWEVENT = 0x200, SDL_KEYDOWN = 0x300, SDL_CONTROLLERDEVICEADDED = 0x653, SDL_CONTROLLERDEVICEREMOVED = 0x654 };
+enum { SDL_QUIT = 0x100, SDL_WINDOWEVENT = 0x200, SDL_KEYDOWN = 0x300, SDL_CONTROLLERDEVICEADDED = 0x653, SDL_CONTROLLERDEVICEREMOVED = 0x654,
+       SDL_FINGERDOWN = 0x700, SDL_FINGERUP = 0x701, SDL_FINGERMOTION = 0x702 };
 enum { SDL_WINDOWEVENT_FOCUS_LOST = 13 };
 typedef struct { SDL_Scancode scancode; int sym; Uint16 mod; } SDL_Keysym;
 typedef struct { Uint32 type; Uint8 repeat; SDL_Keysym keysym; } SDL_KeyboardEvent;
 typedef struct { Uint32 type; Sint32 which; } SDL_ControllerDeviceEvent;
 typedef struct { Uint32 type; Uint8 event; } SDL_WindowEvent;
-typedef union { Uint32 type; SDL_KeyboardEvent key; SDL_ControllerDeviceEvent cdevice; SDL_WindowEvent window; } SDL_Event;
+/* finger x, y: 0..1 over the game picture itself (not the whole screen) */
+typedef struct { Uint32 type; Sint64 touchId, fingerId; float x, y, dx, dy, pressure; } SDL_TouchFingerEvent;
+typedef union { Uint32 type; SDL_KeyboardEvent key; SDL_ControllerDeviceEvent cdevice; SDL_WindowEvent window; SDL_TouchFingerEvent tfinger; } SDL_Event;
 int SDL_PollEvent(SDL_Event *e);
 
 /* ---- controllers ---- */

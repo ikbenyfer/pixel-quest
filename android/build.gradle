@@ -1,0 +1,51 @@
+// app/build.gradle for the Android and Meta Quest (flatscreen) versions; replaces the one from SDL's template in CI
+apply plugin: 'com.android.application'
+
+android {
+    namespace "nl.yf.pixelquest"
+    compileSdkVersion 34
+    if (System.getenv("NDK_VER")) ndkVersion System.getenv("NDK_VER")
+    defaultConfig {
+        applicationId(System.getenv("PQ_APPID") ?: "nl.yf.pixelquest")
+        minSdkVersion 21
+        targetSdkVersion 34
+        versionCode((System.getenv("PQ_VC") ?: "1") as int)
+        versionName(System.getenv("PQ_VERSION") ?: "dev")
+        externalNativeBuild {
+            ndkBuild {
+                arguments "APP_PLATFORM=android-21", "PQ_BUILD=" + (System.getenv("PQ_VC") ?: "0")
+                abiFilters(*((System.getenv("PQ_ABIS") ?: "armeabi-v7a,arm64-v8a").split(',')))
+            }
+        }
+    }
+    signingConfigs {
+        rel {
+            if (System.getenv("KS_FILE")) {
+                storeFile file(System.getenv("KS_FILE"))
+                storePassword System.getenv("KS_PASS")
+                keyAlias "pq"
+                keyPassword System.getenv("KS_PASS")
+                storeType "pkcs12"
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("KS_FILE") ? signingConfigs.rel : signingConfigs.debug
+        }
+    }
+    externalNativeBuild {
+        ndkBuild {
+            path 'jni/Android.mk'
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+}

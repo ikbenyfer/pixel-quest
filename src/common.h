@@ -192,6 +192,9 @@ enum { ST_TITLE, ST_INTRO, ST_MAP, ST_PLAY, ST_PAUSE, ST_SETTINGS, ST_CREDITS, S
 enum { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_JUMP, K_ATTACK, K_POWER, K_DASH, K_PREV, K_NEXT, K_NOVA, K_PAUSE, K_CONFIRM, K_BACK,
        K_P1, K_P2, K_P3, K_P4, K_P5, K_P6, K_P7, K_P8, K_TELE, K_N };
 static int kdown[K_N], kprev[K_N];
+#if defined(__ANDROID__) || defined(__SWITCH__) || defined(PQ_IOS)
+#define PQ_NATIVE_TOUCH 1   /* the game draws its own on-screen controls */
+#endif
 static int touchMask, touchUsed;        /* on-screen buttons on phones/tablets (bit k = key k) */
 static int gpad[K_N], gpadPrev[K_N];    /* only controller + touch, without the keyboard */
 #define GPRESSED(k) (gpad[k] && !gpadPrev[k])

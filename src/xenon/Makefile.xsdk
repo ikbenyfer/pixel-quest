@@ -13,7 +13,7 @@ OBJ := $(patsubst src/%.c,$(OUT)/%.o,$(SRC))
 
 CFLAGS := -mcpu=cell -fno-pic -std=gnu17 -O2 -ffast-math -g0 -Wall -Wno-unused-parameter -Wno-unused-function \
 	-Wno-unused-variable -Wno-unused-but-set-variable -Wno-misleading-indentation -Wno-address-of-packed-member \
-	-DPQ_XENON -DPQ_BUILD=$(BUILD_NO) -Isrc/xenon -Isrc -I$(XSDK)/include -MMD -MP
+	-DPQ_XENON -DPQ_BUILD=$(BUILD_NO) -Isrc/shim -Isrc -I$(XSDK)/include -MMD -MP
 LDFLAGS := -static -nostdlib -T $(XSDK)/src/xsdk.ld
 LIBS := -Wl,--start-group $(XSDK)/build/libxsdk.a -lc -lm -lgcc -Wl,--end-group
 

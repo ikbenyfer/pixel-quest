@@ -1,0 +1,8 @@
+Package: nl.yf.pixelquest
+Name: Pixel Quest
+Version: 1.1
+Architecture: iphoneos-arm
+Description: Pixel Quest: The Eight Powers - 2D pixel-art platformer
+Maintainer: ikbenyfer
+Author: ikbenyfer
+Section: Games
