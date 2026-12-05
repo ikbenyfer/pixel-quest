@@ -14,7 +14,6 @@
 
 #define BOARD_N 10
 #define BOARD_SLOTS 41          /* 0..39 = world*5+level, 40 = whole game */
-#define BOARD_FULL 40
 #define BOARD_TOPIC "pixelquest-wr/v1/"
 
 typedef struct { int magic; char name[12]; int mine[BOARD_SLOTS]; } BoardSave;

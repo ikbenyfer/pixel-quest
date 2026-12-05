@@ -160,6 +160,8 @@ typedef struct { int frames; char name[12]; } BoardLine;
 typedef struct { int n; BoardLine e[10]; } Board;
 static Board boards[41];
 static unsigned char boardKnown[41];
+#define BOARD_FULL 40
+static void board_submit(int slot, int frames);
 /* ---------- online co-op (net.c, coop.c) ---------- */
 static int coopMode, coopAssume, netApplying, coopAtExitNow;
 static u8 coopOpen[64];
