@@ -8,7 +8,7 @@ typedef struct {
 } Boss;
 static Boss B;
 static const char *BOSS_NAMES[8] = {"DE OERBOOM", "FROSTFANG, HET IJSBEEST", "INFERNO GOLEM", "STORMWING", "ABYSSAL LEVIATHAN", "DE SCHADUWRIDDER", "CHRONOS ENGINE", "MALGRATH - DE GEVALLEN BEWAKER"};
-static const int BOSS_HP[8] = {24, 24, 30, 28, 30, 30, 34, 20};
+static const int BOSS_HP[8] = {24, 24, 30, 28, 22, 30, 34, 20};
 static Sprite bTreant[2], bWolf[2], bGolem, bBird[2], bLevHead[2], bKnight[2], bClock, bMal[2], bMalBig;
 
 /* ---------- boss art ---------- */
@@ -338,32 +338,33 @@ static void ai_leviathan(void) {
     switch (B.st) {
     case 0: /* swim in a figure eight */
         B.a1 += B.phase ? 0.025f : 0.018f;
-        B.tx = ax + 192 + sinf(B.a1) * 150; B.ty = 9 * TS + sinf(B.a1 * 2) * 50;
+        B.tx = ax + 170 + sinf(B.a1) * 130; B.ty = 9 * TS + sinf(B.a1 * 2) * 50;   /* stays inside the screen */
         B.x += (B.tx - B.x) * 0.05f; B.y += (B.ty - B.y) * 0.05f;
         B.dir = B.tx > B.x ? 1 : -1;
         if (B.t > (B.phase ? 160 : 220)) { B.st = 1 + B.atkCount % 3; B.atkCount++; B.t = 0; }
-        if (B.t % 90 == 45) { float vx, vy; aim(B.x + 22, B.y + 14, 2.2f, &vx, &vy); eproj(PR_INK, B.x + 22, B.y + 14, vx, vy, 200, 8, 8); sfx(SFX_SHOOT); }
+        if (B.t % 120 == 60) { float vx, vy; aim(B.x + 22, B.y + 14, B.phase ? 1.9f : 1.6f, &vx, &vy); eproj(PR_INK, B.x + 22, B.y + 14, vx, vy, 200, 8, 8); sfx(SFX_SHOOT); }
         break;
-    case 1: /* leave screen, eyes glow at side */
-        if (B.t == 1) { B.sub = P.x < ax + 192 ? 1 : -1; B.ty = P.y; }
-        B.x += B.sub * 4; B.dir = B.sub;
-        if (B.t == 40) { B.x = B.sub > 0 ? ax + SW + 40 : ax - 90; B.y = clampf(P.y - 10, 5 * TS, 13 * TS); B.dir = -B.sub; sfx(SFX_WARN); }
-        if (B.t > 40 && B.t < 100) { /* warning glow */ }
-        if (B.t == 100) { B.st = 2; B.t = 0; sfx(SFX_ROAR); }
+    case 1: /* swim to the far side of the screen (never off screen), then wind up with glowing eyes */
+        if (B.t == 1) { B.sub = P.x < ax + 192 ? 1 : -1; B.ty = clampf(P.y - 10, 5 * TS, 13 * TS); }
+        B.tx = B.sub > 0 ? ax + SW - 50 : ax + 6;
+        B.x += (B.tx - B.x) * 0.08f; B.y += (B.ty - B.y) * 0.08f;
+        B.dir = -B.sub;
+        if (B.t == 50) sfx(SFX_WARN);
+        if (B.t == (B.phase ? 110 : 130)) { B.st = 2; B.t = 0; sfx(SFX_ROAR); }
         break;
-    case 2: /* lunge across */
-        B.x += B.dir * (B.phase ? 7 : 6);
-        if ((B.dir < 0 && B.x < ax + 30) || (B.dir > 0 && B.x > ax + SW - 80)) { B.st = 3; B.t = 0; B.vuln = 1; toast("Het oog van de Leviathan - nu!"); }
+    case 2: /* lunge across, in a straight line you were shown */
+        B.x += B.dir * (B.phase ? 5.0f : 4.2f);
+        if ((B.dir < 0 && B.x < ax + 8) || (B.dir > 0 && B.x > ax + SW - 52)) { B.st = 3; B.t = 0; B.vuln = 1; toast("Het oog van de Leviathan - nu!"); }
         break;
     case 3: /* exhausted, eye exposed */
         B.y += sinf(B.t * 0.1f) * 0.3f;
-        if (B.t > 150) { B.st = 0; B.t = 0; B.vuln = 0; }
+        if (B.t > 240) { B.st = 0; B.t = 0; B.vuln = 0; }
         break;
     case 4: break;
     }
     if (B.st == 0 && B.atkCount % 3 == 2 && B.t > 60 && B.t < 220) { /* whirlpool */
         float cx = ax + 192, cy = 10 * TS;
-        P.vx += signf(cx - P.x) * 0.06f; P.vy += signf(cy - P.y) * 0.04f;
+        P.vx += signf(cx - P.x) * 0.035f; P.vy += signf(cy - P.y) * 0.025f;
         if (gframe % 2 == 0) { float a = gframe * 0.2f; spawn_part(cx + cosf(a) * 60, cy + sinf(a) * 40, -sinf(a) * 2, cosf(a) * 1.4f, 0, 30, C(0xa0e0ff), PT_BUBBLE, 1, 0); }
         if (fabsf(P.x - cx) < 18 && fabsf(P.y - cy) < 18) hurt_player(1, cx);
     }
@@ -562,7 +563,10 @@ static void boss_draw(void) {
         draw_hit(&bLevHead[B.st == 2 ? 1 : 0], x - 6, y - 6, B.dir < 0);
         glow(x + (B.dir < 0 ? 34 : 18) - 6, y + 6, 10, C(0x8af8ff), 0.6f);
         if (B.vuln) glow(x + 22, y + 6, 18, C(0xffe27a), 0.6f + 0.3f * sinf(gframe * 0.3f));
-        if (B.st == 1 && B.t > 40) { int ex = B.sub > 0 ? SW - 12 : 12, ey = (int)B.y - camy + 10; glow(ex, ey, 16, C(0xffe27a), 0.8f); glow(ex, ey + 12, 16, C(0xffe27a), 0.8f); }
+        if (B.st == 1 && B.t > 50) {   /* wind-up: glowing eyes and the lane it will lunge through */
+            glow(x + 22, y + 6, 16, C(0xffe27a), 0.5f + 0.3f * sinf(gframe * 0.4f));
+            if ((gframe / 6) % 2) rect_add(0, (int)B.ty - camy + 4, SW, 20, WITHA(C(0xff4a4a), 40));
+        }
         break; }
     case 5: {
         int fr = B.st == 2 && B.t >= 30 ? 1 : 0;
